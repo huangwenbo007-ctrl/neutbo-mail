@@ -1,6 +1,7 @@
 import settingService from '../service/setting-service';
 import emailUtils from '../utils/email-utils';
 import {emailConst} from "../const/entity-const";
+import { loginSchema } from './login-schema';
 
 const dbInit = {
 	async init(c) {
@@ -40,6 +41,7 @@ const dbInit = {
 		await c.env.db.prepare(`CREATE TABLE IF NOT EXISTS registration_email_rate (
 			ip_hash TEXT PRIMARY KEY, window_start INTEGER NOT NULL, count INTEGER NOT NULL
 		)`).run();
+		await c.env.db.batch(loginSchema.map(sql => c.env.db.prepare(sql)));
 		await settingService.refresh(c);
 		return c.text('success');
 	},
