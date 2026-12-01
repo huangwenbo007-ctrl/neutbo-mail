@@ -1,3 +1,5 @@
+import { publicFileHeaders } from '../utils/att-headers';
+
 const kvObjService = {
 
 	async putObj(c, key, content, metadata) {
@@ -19,16 +21,12 @@ const kvObjService = {
 
 	async getObj(c, key) {
 		const obj = await c.env.kv.getWithMetadata(key, { type: "arrayBuffer"});
-		if (!obj.value) {
+		if (obj.value === null) {
 			return null;
 		}
 
 		return new Response(obj.value, {
-			headers: {
-				'Content-Type': obj.metadata?.contentType || 'application/octet-stream',
-				'Content-Disposition': obj.metadata?.contentDisposition || null,
-				'Cache-Control': obj.metadata?.cacheControl || null
-			}
+			headers: publicFileHeaders(obj.metadata ?? {})
 		});
 	},
 

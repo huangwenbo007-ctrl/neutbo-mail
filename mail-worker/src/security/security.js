@@ -114,9 +114,9 @@ app.use('*', async (c, next) => {
 
 	const jwt = c.req.header(constant.TOKEN_HEADER);
 
-	const result = await jwtUtils.verifyToken(c, jwt);
+	const result = jwt && await jwtUtils.verifyToken(c, jwt);
 
-	if (!result) {
+	if (!Number.isSafeInteger(result?.userId) || !result.token) {
 		throw new BizError(t('authExpired'), 401);
 	}
 
@@ -130,6 +130,11 @@ app.use('*', async (c, next) => {
 	if (!authInfo.tokens.includes(token)) {
 		throw new BizError(t('authExpired'), 401);
 	}
+	const session = await userService.activeSessionGeneration(c, userId);
+	if (!session || session.generation !== (result.generation ?? 0)) {
+		throw new BizError(t('authExpired'), 401);
+	}
+	c.set('authSession', { token, generation: session.generation });
 
 	const permIndex = requirePerms.findIndex(item => {
 		return path.startsWith(item);

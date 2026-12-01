@@ -54,6 +54,7 @@
           </el-input>
           <el-input v-model="form.password" :placeholder="$t('password')" type="password" autocomplete="off" @keyup.enter="submit">
           </el-input>
+          <div v-if="loginTurnstileShown" ref="loginTurnstileContainer"></div>
           <el-button class="btn" type="primary" @click="submit" :loading="loginLoading"
           >{{ $t('loginBtn') }}
           </el-button>
@@ -280,6 +281,10 @@ const domainList = settingStore.domainList;
 const registerLoading = ref(false)
 suffix.value = domainList[0]
 const verifyShow = ref(false)
+const loginTurnstileShown = ref(false)
+const loginTurnstileContainer = ref(null)
+let loginTurnstileId = null
+let loginTurnstileToken = ''
 const bindTurnstileShown = ref(false)
 const bindTurnstileContainer = ref(null)
 let bindTurnstileId = null
@@ -553,7 +558,33 @@ async function bind() {
   })
 }
 
-const submit = () => {
+async function showLoginTurnstile() {
+  loginTurnstileShown.value = true
+  await nextTick()
+  if (loginTurnstileId !== null) return
+  try {
+    const api = window.turnstile?.render ? window.turnstile : await reloadTurnstileScript()
+    if (!loginTurnstileContainer.value) return
+    loginTurnstileId = api.render(loginTurnstileContainer.value, {
+      sitekey: settingStore.settings.siteKey,
+      action: 'password_login',
+      size: 'compact',
+      callback: token => { loginTurnstileToken = token },
+      'expired-callback': () => { loginTurnstileToken = '' },
+      'error-callback': () => { loginTurnstileToken = '' }
+    })
+  } catch {
+    ElMessage.error(t('verifyModuleFailed', {action: t('loginBtn')}))
+  }
+}
+
+onUnmounted(() => {
+  if (loginTurnstileId !== null) window.turnstile?.remove(loginTurnstileId)
+  loginTurnstileId = null
+})
+
+const submit = async () => {
+  if (loginLoading.value) return
 
   if (loginLoading.value) return
 
@@ -587,11 +618,19 @@ const submit = () => {
   }
 
   loginLoading.value = true
-  login(email, form.password).then(async data => {
+  const turnstileToken = loginTurnstileToken
+  try {
+    const data = await login(email, form.password, turnstileToken)
     await saveToken(data.token)
-  }).finally(() => {
+  } catch (error) {
+    if (error?.code === 428) await showLoginTurnstile()
+  } finally {
+    if (turnstileToken && loginTurnstileId !== null) {
+      loginTurnstileToken = ''
+      window.turnstile?.reset(loginTurnstileId)
+    }
     loginLoading.value = false
-  })
+  }
 }
 
 async function saveToken(token) {

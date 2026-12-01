@@ -2,7 +2,7 @@ import BizError from '../error/biz-error';
 import accountService from './account-service';
 import orm from '../entity/orm';
 import user from '../entity/user';
-import { and, asc, count, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, getTableColumns, inArray, sql } from 'drizzle-orm';
 import { emailConst, isDel, roleConst, settingConst, userConst } from '../const/entity-const';
 import kvConst from '../const/kv-const';
 import KvConst from '../const/kv-const';
@@ -20,6 +20,10 @@ import {oauth} from "../entity/oauth";
 import oauthService from "./oauth-service";
 import settingService from './setting-service';
 import starService from './star-service';
+
+const sessionGeneration = sql`COALESCE(
+	(SELECT generation FROM account_session_generation WHERE user_id = "user"."user_id"), 0
+)`;
 
 const userService = {
 
@@ -56,15 +60,44 @@ const userService = {
 	},
 
 
-	async resetPassword(c, params, userId) {
+	async resetPassword(c, params, userId, expectedGeneration = null) {
 
 		const { password } = params;
 
-		if (password.length < 6) {
+		if (typeof password !== 'string' || password.length < 6) {
 			throw new BizError(t('pwdMinLength'));
 		}
 		const { salt, hash } = await cryptoUtils.hashPassword(password);
-		await orm(c).update(user).set({ password: hash, salt: salt }).where(eq(user.userId, userId)).run();
+		const [, rotation] = await c.env.db.batch([
+			c.env.db.prepare(`
+				UPDATE user SET password = ?, salt = ? WHERE user_id = ?
+				AND (? IS NULL OR (status = ? AND is_del = ? AND COALESCE(
+					(SELECT generation FROM account_session_generation WHERE user_id = ?), 0
+				) = ?))
+			`).bind(hash, salt, userId, expectedGeneration, userConst.status.NORMAL, isDel.NORMAL, userId, expectedGeneration),
+			c.env.db.prepare(`
+				INSERT INTO account_session_generation (user_id, generation)
+				SELECT ?, 1 WHERE changes() = 1
+				ON CONFLICT(user_id) DO UPDATE SET generation = generation + 1
+				RETURNING generation
+			`).bind(userId),
+		]);
+		const generation = rotation.results[0]?.generation;
+		if (expectedGeneration !== null && generation === undefined) {
+			throw new BizError(t('authExpired'), 401);
+		}
+		return generation;
+	},
+
+	selectForLogin(c, email) {
+		return orm(c).select({ ...getTableColumns(user), generation: sessionGeneration })
+			.from(user).where(sql`${user.email} COLLATE NOCASE = ${email}`).get();
+	},
+
+	activeSessionGeneration(c, userId) {
+		return orm(c).select({ generation: sessionGeneration }).from(user)
+			.where(and(eq(user.userId, userId), eq(user.isDel, isDel.NORMAL),
+				eq(user.status, userConst.status.NORMAL))).get();
 	},
 
 	selectByEmail(c, email) {

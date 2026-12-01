@@ -213,7 +213,8 @@ function submitPwd() {
   }
 
   setPwdLoading.value = true
-  resetPassword(form.password).then(() => {
+  resetPassword(form.password).then(data => {
+    if (data?.token) localStorage.setItem('token', data.token)
     ElMessage({
       message: t('saveSuccessMsg'),
       type: 'success',

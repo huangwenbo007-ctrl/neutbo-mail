@@ -1,8 +1,10 @@
 import { SELF, env, fetchMock } from 'cloudflare:test';
-import { beforeEach, afterEach, expect, it } from 'vitest';
+import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import settingService from '../src/service/setting-service';
 import { sign } from 'hono/jwt';
 import worker from '../src/index';
+import s3Service from '../src/service/s3-service';
+import jwtUtils from '../src/utils/jwt-utils';
 
 beforeEach(async () => {
   fetchMock.activate();
@@ -16,9 +18,9 @@ beforeEach(async () => {
 afterEach(() => { fetchMock.assertNoPendingInterceptors(); fetchMock.deactivate(); });
 
 async function refresh() { await settingService.refresh({env, set() {}}); }
-async function post(path, body) {
+async function post(path, body, ip = '192.0.2.20') {
   const response = await SELF.fetch('https://local.test/api' + path, {
-    method:'POST', headers:{'Content-Type':'application/json', 'CF-Connecting-IP':'192.0.2.20'}, body:JSON.stringify(body),
+    method:'POST', headers:{'Content-Type':'application/json', 'CF-Connecting-IP':ip}, body:JSON.stringify(body),
   });
   return response.json();
 }
@@ -72,6 +74,136 @@ it('registers and logs in with an emailed code, then rejects replay', async () =
   expect(login.code).toBe(200);
   expect(typeof login.data.token).toBe('string');
   expect((await post('/register', {email:'replay@example.com', password:'test-password', ...verified})).code).not.toBe(200);
+});
+
+async function registerPasswordUser(email) {
+  const credentials = { email, password: 'test-password' };
+  const verified = await proof();
+  expect((await post('/register', {...credentials, ...verified})).code).toBe(200);
+  return credentials;
+}
+
+it('enforces the concurrent password limit across email case and resets after a minute', async () => {
+  const credentials = await registerPasswordUser('limited@example.com');
+  const results = await Promise.all(Array.from({length: 8}, (_, i) => post('/login', {
+    email: i % 2 ? credentials.email.toUpperCase() : credentials.email,
+    password: 'wrong-password',
+  })));
+  expect(results.filter(r => r.code === 429)).toHaveLength(3);
+  expect(results.filter(r => r.code === 501)).toHaveLength(5);
+  expect((await post('/login', credentials)).code).toBe(429);
+  expect((await post('/login', credentials, '192.0.2.21')).code).toBe(200);
+  await env.db.prepare('UPDATE password_login_rate SET window_start = unixepoch() - 60').run();
+  expect((await post('/login', credentials)).code).toBe(200);
+});
+
+it('limits password attempts from one IP across different addresses', async () => {
+  const results = await Promise.all(Array.from({length: 61}, (_, i) => post('/login', {
+    email: `unknown-${i}@example.com`,
+    password: 'test-password',
+  })));
+  expect(results.filter(r => r.code === 429)).toHaveLength(1);
+  expect(results.filter(r => r.code === 501)).toHaveLength(60);
+});
+
+it('requires a valid hostname and action from Turnstile and still caps verified password attempts', async () => {
+  const credentials = await registerPasswordUser('challenge@example.com');
+  await env.db.prepare("UPDATE setting SET site_key='test-site', secret_key='test-secret'").run();
+  await refresh();
+  const attempt = token => post('/login', {...credentials, turnstileToken: token});
+  const siteverify = (hostname, action) => {
+    fetchMock.get('https://challenges.cloudflare.com')
+      .intercept({path:'/turnstile/v0/siteverify',method:'POST'})
+      .reply(200, JSON.stringify({success: true, hostname, action}));
+  };
+  for (let i = 0; i < 5; i++) {
+    expect((await post('/login', {...credentials, password: 'wrong-password'})).code).toBe(501);
+  }
+  expect((await attempt()).code).toBe(428);
+  siteverify('local.test', 'register');
+  expect((await attempt('wrong-action')).code).toBe(428);
+  siteverify('other.test', 'password_login');
+  expect((await attempt('wrong-host')).code).toBe(428);
+  siteverify('local.test', 'password_login');
+  expect((await attempt('valid')).code).toBe(200);
+  for (let i = 0; i < 6; i++) expect((await attempt()).code).toBe(428);
+  expect((await attempt('after-limit')).code).toBe(429);
+});
+
+it('rotates a password once under a concurrent reset and preserves only the replacement session', async () => {
+  const credentials = await registerPasswordUser('sessions@example.com');
+  const first = (await post('/login', credentials)).data.token;
+  const second = (await post('/login', credentials, '192.0.2.21')).data.token;
+  const {userId, token} = await jwtUtils.verifyToken({env}, first);
+  const legacy = await jwtUtils.generateToken({env}, {userId, token});
+  const request = async (path, jwt, options = {}) => (await SELF.fetch('https://local.test/api/my/' + path, {
+    ...options, headers:{Authorization:jwt, 'Content-Type':'application/json'},
+  })).json();
+  const userInfo = jwt => request('loginUserInfo', jwt);
+  const reset = password => request('resetPassword', legacy, {method:'PUT',body:JSON.stringify({password})});
+  expect((await userInfo(legacy)).code).toBe(200);
+  expect((await userInfo(second)).code).toBe(200);
+
+  const passwords = ['replacement-one', 'replacement-two'];
+  const changes = await Promise.all(passwords.map(reset));
+  expect(changes.map(r => r.code).sort()).toEqual([200, 401]);
+  const successful = changes.findIndex(r => r.code === 200);
+  const updatedToken = changes[successful].data.token;
+  expect((await userInfo(updatedToken)).code).toBe(200);
+  for (const oldToken of [legacy, first, second]) expect((await userInfo(oldToken)).code).toBe(401);
+  expect((await post('/login', credentials)).code).toBe(501);
+  expect((await post('/login', {...credentials, password: passwords[successful]})).code).toBe(200);
+});
+
+it('downloads older KV attachments safely and preserves empty files and names', async () => {
+  await env.kv.put('attachments/old', 'Attachment fixture', {
+    metadata:{contentType:'text/html; charset=UTF-8', contentDisposition:'inline; filename="历史附件.html"'},
+  });
+  const response = await SELF.fetch('https://local.test/attachments/old');
+  expect(response.status).toBe(200);
+  expect(response.headers.get('Content-Type')).toBe('application/octet-stream');
+  expect(response.headers.get('Content-Disposition')).toMatch(/^attachment; .*filename\*=UTF-8''%E5%8E%86/);
+  expect(response.headers.get('X-Content-Type-Options')).toBe('nosniff');
+  expect(response.headers.get('Content-Security-Policy')).toBe('sandbox');
+  expect(response.headers.get('Cache-Control')).toBe('no-store');
+  expect(await response.text()).toBe('Attachment fixture');
+
+  await env.kv.put('attachments/empty', new ArrayBuffer(0));
+  const empty = await SELF.fetch('https://local.test/oss/attachments/empty');
+  expect(empty.status).toBe(200);
+  expect((await empty.arrayBuffer()).byteLength).toBe(0);
+  const missing = await SELF.fetch('https://local.test/attachments/missing');
+  expect(missing.status).toBe(404);
+  await missing.text();
+});
+
+it('keeps raster previews in R2 and applies the same attachment policy to S3 downloads', async () => {
+  const storageEnv = {db:env.db, kv:env.kv, domain:env.domain};
+  const raster = await worker.fetch(new Request('https://local.test/static/background'), {
+    ...storageEnv, r2:{get:async () => ({
+      body: new Uint8Array([137, 80, 78, 71]),
+      httpMetadata:{contentType:'image/png', contentDisposition:'inline; filename=background.png', cacheControl:'public, max-age=600'},
+    })},
+  }, {});
+  expect(raster.headers.get('Content-Type')).toBe('image/png');
+  expect(raster.headers.get('Content-Disposition')).toMatch(/^inline; .*filename="background.png"/);
+  expect(raster.headers.get('Cache-Control')).toBe('public, max-age=600');
+  await raster.arrayBuffer();
+
+  await env.db.prepare("UPDATE setting SET bucket='fixture', endpoint='s3.example.test', s3_access_key='test-key', s3_secret_key='test-secret'").run();
+  await refresh();
+  const client = vi.spyOn(s3Service, 'client').mockResolvedValue({send:async () => ({
+    Body:'Attachment fixture', ContentType:'image/svg+xml',
+    ContentDisposition:"inline; filename*=UTF-8''%E5%AE%89%E5%85%A8.svg",
+  })});
+  try {
+    const response = await worker.fetch(new Request('https://local.test/oss/attachments/svg'), storageEnv, {});
+    expect(response.headers.get('Content-Type')).toBe('application/octet-stream');
+    expect(response.headers.get('Content-Disposition')).toMatch(/^attachment; .*filename\*=UTF-8''%E5%AE%89%E5%85%A8.svg$/);
+    expect(await response.text()).toBe('Attachment fixture');
+  } finally {
+    client.mockRestore();
+  }
 });
 
 it('keeps invitation and Turnstile checks before email code consumption', async () => {

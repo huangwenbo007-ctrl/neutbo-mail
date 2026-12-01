@@ -20,6 +20,7 @@ import { toUtc } from '../utils/date-uitil';
 import { t } from '../i18n/i18n.js';
 import verifyRecordService from './verify-record-service';
 import registrationEmailService from './registration-email-service';
+import { checkPasswordLogin } from './password-login-rate';
 
 const loginService = {
 
@@ -257,13 +258,16 @@ const loginService = {
 
 	async login(c, params, noVerifyPwd = false) {
 
-		const { email, password } = params;
 
-		if ((!email || !password) && !noVerifyPwd) {
-			throw new BizError(t('emailAndPwdEmpty'));
+		const { email, password, turnstileToken } = params;
+		if (!noVerifyPwd) {
+			if (typeof email !== 'string' || !email || typeof password !== 'string' || !password) {
+				throw new BizError(t('emailAndPwdEmpty'));
+			}
+			await checkPasswordLogin(c, email, turnstileToken);
 		}
 
-		const userRow = await userService.selectByEmailIncludeDel(c, email);
+		const userRow = await userService.selectForLogin(c, email);
 
 		if (!userRow) {
 			throw new BizError(t('notExistUser'));
@@ -277,12 +281,14 @@ const loginService = {
 			throw new BizError(t('isBanUser'));
 		}
 
-		if (!await cryptoUtils.verifyPassword(password, userRow.salt, userRow.password) && !noVerifyPwd) {
+		if (!noVerifyPwd && !await cryptoUtils.verifyPassword(password, userRow.salt, userRow.password)) {
 			throw new BizError(t('IncorrectPwd'));
 		}
 
 		const uuid = uuidv4();
-		const jwt = await JwtUtils.generateToken(c,{ userId: userRow.userId, token: uuid });
+		const jwt = await JwtUtils.generateToken(c, {
+			userId: userRow.userId, token: uuid, generation: userRow.generation,
+		});
 
 		let authInfo = await c.env.kv.get(KvConst.AUTH_INFO + userRow.userId, { type: 'json' });
 

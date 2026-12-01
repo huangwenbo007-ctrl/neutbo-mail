@@ -7,6 +7,7 @@ import r2Service from './service/r2-service';
 import oauthService from './service/oauth-service';
 import analysisService from './service/analysis-service';
 import registrationEmailService from './service/registration-email-service';
+import { clearPasswordLoginRate } from './service/password-login-rate';
 export default {
 	 async fetch(req, env, ctx) {
 
@@ -39,6 +40,7 @@ export default {
 	},
 	email: email,
 	async scheduled(c, env, ctx) {
+		ctx.waitUntil(clearPasswordLoginRate(env));
 		if (c.cron === '*/30 * * * *') {
 			await analysisService.refreshEchartsCache({ env })
 			return;
