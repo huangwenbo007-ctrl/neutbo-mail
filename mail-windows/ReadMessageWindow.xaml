@@ -1,0 +1,47 @@
+<Window x:Class="NeutboMail.ReadMessageWindow" x:ClassModifier="internal"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="读信 - Neutbo Mail" Icon="Brand/NeutboMail.ico"
+        Width="768" Height="570" MinWidth="480" MinHeight="415"
+        WindowStartupLocation="CenterScreen" UseLayoutRounding="True"
+        FontFamily="{StaticResource DesktopFont}" FontSize="14" Foreground="{StaticResource Ink}"
+        Background="{StaticResource Surface}">
+  <DockPanel>
+    <Border DockPanel.Dock="Top" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}"
+            BorderThickness="0,0,0,1" Padding="10,5">
+      <StackPanel Orientation="Horizontal">
+        <Button x:Name="ReadReply" Style="{StaticResource CommandButton}" Content="回复" Click="Reply_Click" IsEnabled="False"/>
+        <Button x:Name="ReadForward" Style="{StaticResource CommandButton}" Content="转发" Click="Forward_Click" IsEnabled="False"/>
+        <Button x:Name="ReadCopy" Style="{StaticResource CommandButton}" Content="复制发件地址" Click="Copy_Click" IsEnabled="False"/>
+      </StackPanel>
+    </Border>
+    <Border DockPanel.Dock="Top" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="17,13">
+      <StackPanel>
+        <TextBlock x:Name="ReadSubject" FontSize="21" FontWeight="SemiBold" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
+                   MaxHeight="54" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+        <DockPanel Margin="0,8,0,0">
+          <TextBlock x:Name="ReadDate" DockPanel.Dock="Right" Foreground="{StaticResource Muted}" Margin="9,0,0,0" FontSize="12"/>
+          <TextBlock x:Name="ReadSender" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+        </DockPanel>
+        <TextBlock x:Name="ReadAccount" Foreground="{StaticResource Muted}" FontSize="12" Margin="0,4,0,0"
+                   TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+      </StackPanel>
+    </Border>
+    <StatusBar DockPanel.Dock="Bottom" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0">
+      <StatusBarItem>
+        <TextBlock x:Name="ReadStatus" MinHeight="18" FontSize="12" Foreground="{StaticResource Muted}" AutomationProperties.LiveSetting="Polite"/>
+      </StatusBarItem>
+    </StatusBar>
+    <Expander x:Name="ReadAttachmentArea" DockPanel.Dock="Bottom" Header="附件" Visibility="Collapsed" Margin="14,4,14,8">
+      <DockPanel Margin="0,5,0,0">
+        <Button x:Name="ReadSave" DockPanel.Dock="Right" Style="{StaticResource CommandButton}"
+                Content="保存选中附件" Click="SaveAttachment_Click" IsEnabled="False" Margin="8,0,0,0"/>
+        <ListBox x:Name="ReadAttachments" DisplayMemberPath="DisplayName" MaxHeight="75" AutomationProperties.Name="附件列表"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionChanged="AttachmentSelection_Changed"/>
+      </DockPanel>
+    </Expander>
+    <TextBox x:Name="ReadBody" Text="正在读取正文…" Margin="16,10" Padding="0,4,7,4" BorderThickness="0"
+             IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto"
+             FontSize="15" AutomationProperties.Name="邮件正文"/>
+  </DockPanel>
+</Window>
