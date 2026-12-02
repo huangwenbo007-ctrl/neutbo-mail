@@ -1,0 +1,71 @@
+<Window x:Class="NeutboMail.ComposeWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="写邮件 - Neutbo Mail" Icon="Brand/NeutboMail.ico"
+        Width="740" Height="635" MinWidth="510" MinHeight="455"
+        WindowStartupLocation="CenterScreen" UseLayoutRounding="True"
+        FontFamily="{StaticResource DesktopFont}" FontSize="14" Foreground="{StaticResource Ink}"
+        Background="{StaticResource Surface}">
+  <DockPanel>
+    <Border DockPanel.Dock="Top" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}"
+            BorderThickness="0,0,0,1" Padding="10,6">
+      <DockPanel>
+        <Button x:Name="CancelButton" DockPanel.Dock="Right" Style="{StaticResource CommandButton}" Content="关闭" Click="Close_Click"/>
+        <StackPanel Orientation="Horizontal">
+          <Button x:Name="SendButton" Content="发送邮件" Style="{StaticResource PrimaryButton}" Click="Send_Click" Margin="0,0,7,0"/>
+          <Button x:Name="AddFileButton" Content="附加文件" Style="{StaticResource CommandButton}" Click="AddFiles_Click"/>
+          <Button x:Name="SaveDraftButton" Content="保存草稿" Style="{StaticResource CommandButton}" Click="SaveDraft_Click"/>
+        </StackPanel>
+      </DockPanel>
+    </Border>
+    <Border DockPanel.Dock="Top" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="14,9,14,11">
+      <Grid>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="65"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="31"/>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <TextBlock x:Name="FromLabel" Grid.ColumnSpan="2" TextTrimming="CharacterEllipsis" Foreground="{StaticResource Muted}"
+                   VerticalAlignment="Center" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+        <Label Grid.Row="1" Content="收件人" Target="{Binding ElementName=ToInput}" VerticalAlignment="Center" Padding="0"/>
+        <TextBox x:Name="ToInput" Grid.Row="1" Grid.Column="1" AutomationProperties.Name="收件人"
+                 ToolTip="多个邮箱用逗号或分号隔开" Margin="0,2"/>
+        <Label Grid.Row="2" Content="抄送" Target="{Binding ElementName=CcInput}" VerticalAlignment="Center" Padding="0"/>
+        <TextBox x:Name="CcInput" Grid.Row="2" Grid.Column="1" AutomationProperties.Name="抄送" Margin="0,2"/>
+        <Label Grid.Row="3" Content="密送" Target="{Binding ElementName=BccInput}" VerticalAlignment="Center" Padding="0"/>
+        <TextBox x:Name="BccInput" Grid.Row="3" Grid.Column="1" AutomationProperties.Name="密送" Margin="0,2"/>
+        <Label Grid.Row="4" Content="主题" Target="{Binding ElementName=SubjectInput}" VerticalAlignment="Center" Padding="0"/>
+        <TextBox x:Name="SubjectInput" Grid.Row="4" Grid.Column="1" AutomationProperties.Name="主题" Margin="0,2" MaxLength="300"/>
+      </Grid>
+    </Border>
+    <StatusBar DockPanel.Dock="Bottom" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0">
+      <StatusBarItem>
+        <TextBlock x:Name="SendStatus" MinHeight="18" TextWrapping="Wrap" Foreground="{StaticResource Ink}"
+                   FontSize="12" AutomationProperties.LiveSetting="Polite"/>
+      </StatusBarItem>
+    </StatusBar>
+    <Border DockPanel.Dock="Bottom" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="10,6">
+      <Border.Style>
+        <Style TargetType="Border">
+          <Style.Triggers>
+            <DataTrigger Binding="{Binding HasItems, ElementName=ComposeFiles}" Value="False">
+              <Setter Property="Visibility" Value="Collapsed"/>
+            </DataTrigger>
+          </Style.Triggers>
+        </Style>
+      </Border.Style>
+      <DockPanel>
+        <Button x:Name="RemoveFileButton" DockPanel.Dock="Right" Content="移除选中附件" Style="{StaticResource CommandButton}"
+                Click="RemoveFile_Click" IsEnabled="False" Margin="8,0,0,0" VerticalAlignment="Top"/>
+        <ListBox x:Name="ComposeFiles" DisplayMemberPath="Filename" MinHeight="32" MaxHeight="70"
+                 AutomationProperties.Name="待发送附件" SelectionChanged="ComposeFiles_SelectionChanged"/>
+      </DockPanel>
+    </Border>
+    <TextBox x:Name="BodyInput" AutomationProperties.Name="正文" Margin="14,10"
+             BorderThickness="0" Padding="0,4" AcceptsReturn="True" TextWrapping="Wrap"
+             VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto"/>
+  </DockPanel>
+</Window>

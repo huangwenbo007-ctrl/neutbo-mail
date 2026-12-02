@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>NeutboMail</AssemblyName>
+    <Version>0.8.2</Version>
+    <Title>Neutbo Mail</Title>
+    <ApplicationIcon>Brand\NeutboMail.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="MailKit" Version="5.0.0" />
+    <InternalsVisibleTo Include="NeutboMail.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <Resource Include="Brand\NeutboMail.ico" />
+  </ItemGroup>
+</Project>
