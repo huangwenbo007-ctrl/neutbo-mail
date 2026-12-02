@@ -2,6 +2,7 @@ import settingService from '../service/setting-service';
 import emailUtils from '../utils/email-utils';
 import {emailConst} from "../const/entity-const";
 import { loginSchema } from './login-schema';
+import { externalMailboxSchema } from './external-mailbox-schema';
 
 const dbInit = {
 	async init(c) {
@@ -42,6 +43,7 @@ const dbInit = {
 			ip_hash TEXT PRIMARY KEY, window_start INTEGER NOT NULL, count INTEGER NOT NULL
 		)`).run();
 		await c.env.db.batch(loginSchema.map(sql => c.env.db.prepare(sql)));
+		await c.env.db.prepare(externalMailboxSchema).run();
 		await settingService.refresh(c);
 		return c.text('success');
 	},
