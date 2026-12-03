@@ -2,7 +2,7 @@ import { defineWorkersConfig } from '@cloudflare/vitest-pool-workers/config';
 
 export default defineWorkersConfig({
   test: {
-    include: ['test/registration-workers.test.js', 'test/external-mailboxes.test.js'],
+    include: ['test/registration-workers.test.js', 'test/external-mailboxes.test.js', 'test/desktop-google-workers.test.js'],
     poolOptions: {
       workers: {
         main: './src/index.js',
