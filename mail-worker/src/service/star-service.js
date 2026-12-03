@@ -4,6 +4,7 @@ import emailService from './email-service';
 import BizError from '../error/biz-error';
 import { and, desc, eq, lt, sql, inArray } from 'drizzle-orm';
 import email from '../entity/email';
+import account from '../entity/account';
 import { emailListColumns, emailBriefColumns } from '../lib/email-list-columns';
 import { isDel } from '../const/entity-const';
 import attService from "./att-service";
@@ -42,10 +43,15 @@ const starService = {
 	},
 
 	async list(c, params, userId) {
-		let { emailId, size, full } = params;
+		let { emailId, size, full, accountId, allReceive, text, searchType } = params;
 		emailId = Number(emailId) || 0;
-		size = Number(size);
+		size = Math.min(50, Math.max(1, Number(size) || 20));
 		full = Number(full) === 1;
+		accountId = Number(accountId) || 0;
+		const filters = accountId || text?.trim() ? emailService.emailListFilters({
+			userId, emailId, accountId, allReceive: !accountId || Number(allReceive) === 1,
+			text, searchType,
+		}) : [eq(email.isDel, isDel.NORMAL), emailId ? lt(email.emailId, emailId) : undefined];
 		const columns = full ? emailListColumns : emailBriefColumns;
 
 		const list = await orm(c).select({
@@ -53,12 +59,9 @@ const starService = {
 			starId: star.starId,
 			...columns
 		}).from(star)
-			.leftJoin(email, eq(email.emailId, star.emailId))
-			.where(
-				and(
-					eq(star.userId, userId),
-					eq(email.isDel, isDel.NORMAL),
-					emailId ? lt(star.emailId, emailId) : undefined))
+			.innerJoin(email, eq(email.emailId, star.emailId))
+			.leftJoin(account, eq(email.accountId, account.accountId))
+			.where(and(eq(star.userId, userId), ...filters))
 			.orderBy(desc(star.emailId))
 			.limit(size)
 			.all();
@@ -77,7 +80,7 @@ const starService = {
 			});
 		}
 
-		return { list };
+		return { list, scoped: Boolean(accountId || text?.trim()) };
 	},
 	async removeByEmailIds(c, emailIds) {
 		await orm(c).delete(star).where(inArray(star.emailId, emailIds)).run();

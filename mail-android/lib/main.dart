@@ -1,572 +1,402 @@
-// ignore: deprecated_member_use
+// ignore_for_file: deprecated_member_use
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'mail_api.dart';
+import 'mail_store.dart';
+import 'mailbox_screen.dart';
 
-const ink = Color(0xff142733);
-const sea = Color(0xff076d65);
-const pale = Color(0xfff6f8f5);
-const line = Color(0xffdce7e1);
+const _configuredOrigin = String.fromEnvironment(
+  'NEUTBO_MAIL_ORIGIN',
+  defaultValue: origin,
+);
+const _accent = Color(0xff086b60);
 
-void main() => runApp(NeutboMailApp(api: MailApi()));
+void main() => runApp(
+  NeutboMailApp(
+    api: MailApi(server: _configuredOrigin),
+    device: Platform.isAndroid ? const AndroidMailDevice() : MemoryMailDevice(),
+  ),
+);
 
-class NeutboMailApp extends StatelessWidget {
-  const NeutboMailApp({super.key, required this.api});
+class NeutboMailApp extends StatefulWidget {
+  const NeutboMailApp({super.key, required this.api, this.device});
   final MailApi api;
+  final MailDevice? device;
+
+  @override
+  State<NeutboMailApp> createState() => _NeutboMailAppState();
+}
+
+class _NeutboMailAppState extends State<NeutboMailApp> {
+  late final MailDevice device = widget.device ?? MemoryMailDevice();
+
+  ThemeData _theme(Brightness brightness) {
+    final scheme = ColorScheme.fromSeed(
+      seedColor: _accent,
+      brightness: brightness,
+    );
+    final shape = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(14),
+      borderSide: BorderSide(color: scheme.outlineVariant),
+    );
+    return ThemeData(
+      colorScheme: scheme,
+      useMaterial3: true,
+      scaffoldBackgroundColor: scheme.surface,
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: scheme.surfaceContainerLow,
+        border: shape,
+        enabledBorder: shape,
+        contentPadding: const EdgeInsets.symmetric(
+          vertical: 13,
+          horizontal: 14,
+        ),
+      ),
+      navigationBarTheme: const NavigationBarThemeData(height: 69),
+    );
+  }
 
   @override
   Widget build(BuildContext context) => MaterialApp(
     title: 'Neutbo Mail',
     debugShowCheckedModeBanner: false,
-    theme: ThemeData(
-      colorScheme: ColorScheme.fromSeed(seedColor: sea),
-      scaffoldBackgroundColor: pale,
-      useMaterial3: true,
-      inputDecorationTheme: const InputDecorationTheme(
-        filled: true,
-        fillColor: Colors.white,
-        border: OutlineInputBorder(),
-      ),
-      appBarTheme: const AppBarTheme(
-        backgroundColor: pale,
-        foregroundColor: ink,
-      ),
-    ),
-    home: MailHome(api: api),
+    theme: _theme(Brightness.light),
+    darkTheme: _theme(Brightness.dark),
+    home: _SessionScreen(api: widget.api, device: device),
   );
 }
 
-class MailHome extends StatefulWidget {
-  const MailHome({super.key, required this.api});
+class _SessionScreen extends StatefulWidget {
+  const _SessionScreen({required this.api, required this.device});
   final MailApi api;
+  final MailDevice device;
+
   @override
-  State<MailHome> createState() => _MailHomeState();
+  State<_SessionScreen> createState() => _SessionScreenState();
 }
 
-class _MailHomeState extends State<MailHome> {
-  MailAccount? account;
+class _SessionScreenState extends State<_SessionScreen> {
+  late final MailStore sessionStore = MailStore(
+    widget.device,
+    '${widget.api.server}:session',
+  );
   final email = TextEditingController();
   final password = TextEditingController();
-  final loginForm = GlobalKey<FormState>();
-  List<MailMessage> rows = [];
-  bool busy = false, more = false, hidden = true;
-  String? error;
+  final form = GlobalKey<FormState>();
+  MailAccount? account;
+  MailStore? accountStore;
+  Completer<void>? googleCancel;
+  bool busy = false,
+      restoring = true,
+      hidden = true,
+      keep = true,
+      webLogin = false;
+  String? status;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_restore());
+  }
 
   @override
   void dispose() {
+    _stopGoogle();
     email.dispose();
     password.dispose();
     super.dispose();
   }
 
-  Future<void> signIn() async {
-    if (busy || !loginForm.currentState!.validate()) return;
-    setState(() {
-      busy = true;
-      error = null;
-    });
-    try {
-      final signedIn = await widget.api.signIn(
-        email.text.trim(),
-        password.text,
-      );
-      if (!mounted) return;
-      password.clear();
-      setState(() {
-        account = signedIn;
-        busy = false;
-      });
-      await load();
-    } catch (e) {
-      if (!mounted) return;
-      password.clear();
-      setState(() {
-        busy = false;
-        error = readable(e);
-      });
+  void _stopGoogle() {
+    final operation = googleCancel;
+    if (operation != null && !operation.isCompleted) {
+      widget.api.clear();
+      operation.complete();
     }
   }
 
-  void logout([String? message]) {
-    widget.api.clear();
-    password.clear();
+  void _loadMailbox(MailAccount signedIn) {
+    accountStore = MailStore(
+      widget.device,
+      '${widget.api.server}:${widget.api.storageOwner}',
+    );
     setState(() {
-      account = null;
-      rows = [];
-      more = false;
-      busy = false;
-      error = message;
+      account = signedIn;
+      status = null;
+      webLogin = false;
     });
   }
 
-  Future<void> load({bool next = false}) async {
-    final a = account;
-    if (a == null || busy) return;
+  Future<void> _restore() async {
+    try {
+      final value = await sessionStore.json('active');
+      if (value is String && value.isNotEmpty) {
+        final restored = await widget.api.restore(value);
+        if (mounted) _loadMailbox(restored);
+      }
+    } on MailError catch (error) {
+      if (error.code == 401) {
+        try {
+          await sessionStore.remove('active');
+        } catch (_) {
+          // Login with fresh credentials can replace the saved entry.
+        }
+      }
+      if (mounted) setState(() => status = error.message);
+    } catch (_) {
+      if (mounted) setState(() => status = '无法读取上次登录，请重新登录。');
+    } finally {
+      if (mounted) setState(() => restoring = false);
+    }
+  }
+
+  Future<void> _login({bool google = false}) async {
+    if (busy || !google && !(form.currentState?.validate() ?? false)) return;
     setState(() {
       busy = true;
-      error = null;
+      status = null;
+      webLogin = false;
     });
+    final cancel = google ? Completer<void>() : null;
+    googleCancel = cancel;
     try {
-      final page = await widget.api.inbox(
-        a,
-        before: next && rows.isNotEmpty ? rows.last.id : 0,
-      );
-      if (!mounted || a != account) return;
-      final seen = next ? rows.map((r) => r.id).toSet() : <int>{};
-      final fresh = page.where((r) => seen.add(r.id)).toList();
-      setState(() {
-        rows = [if (next) ...rows, ...fresh];
-        more = page.length == MailApi.pageSize && fresh.isNotEmpty;
-        busy = false;
-      });
-    } catch (e) {
-      if (!mounted || a != account) return;
-      if (e is MailError && e.code == 401) {
-        logout('登录已过期，请重新登录。');
-      } else {
+      final authenticated = google
+          ? await widget.api.signInWithGoogle(
+              widget.device.openBrowser,
+              cancel!.future,
+            )
+          : await widget.api.signIn(email.text.trim(), password.text);
+      if (!mounted || cancel?.isCompleted == true) return;
+      final token = widget.api.session;
+      var storageFailed = false;
+      try {
+        if (keep && token != null) {
+          await sessionStore.put('active', token);
+        } else {
+          await sessionStore.remove('active');
+        }
+      } catch (_) {
+        storageFailed = true;
+      }
+      if (!mounted) return;
+      _loadMailbox(authenticated);
+      if (storageFailed) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('本次已登录，手机暂时无法保存登录状态。')));
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          webLogin = error is MailError && (error.code == 428 || google);
+          status = cancel?.isCompleted == true
+              ? '已取消 Google 登录。'
+              : error is MailError && error.code == 428
+              ? '请先在网页版完成安全验证，或使用 Google 登录。'
+              : error is MailError
+              ? error.message
+              : '无法登录，请检查网络后重试。';
+        });
+      }
+    } finally {
+      if (mounted) {
+        password.clear();
         setState(() {
           busy = false;
-          error = readable(e);
+          googleCancel = null;
         });
       }
     }
   }
 
-  @override
-  Widget build(BuildContext context) => account == null ? login() : inbox();
+  Future<void> _logout({required bool expired}) async {
+    var savedFailure = false;
+    try {
+      await sessionStore.remove('active');
+    } catch (_) {
+      savedFailure = true;
+    }
+    var revokeFailed = false;
+    try {
+      if (expired) {
+        widget.api.clear();
+      } else {
+        await widget.api.logout();
+      }
+    } catch (_) {
+      revokeFailed = true;
+    } finally {
+      widget.api.clear();
+    }
+    if (mounted) {
+      setState(() {
+        account = null;
+        accountStore = null;
+        status = savedFailure
+            ? '手机没有确认清除保存的登录状态。'
+            : expired
+            ? '登录已失效，重新登录后可以继续编辑草稿。'
+            : revokeFailed
+            ? '已退出此设备，未收到服务器的退出确认。'
+            : null;
+      });
+    }
+  }
 
-  Widget login() => Scaffold(
-    body: SafeArea(
-      child: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 420),
-            child: Form(
-              key: loginForm,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Align(
-                    alignment: Alignment.centerLeft,
-                    child: BrandMark(),
-                  ),
-                  const SizedBox(height: 28),
-                  Text(
-                    'Neutbo Mail',
-                    style: Theme.of(context).textTheme.headlineLarge?.copyWith(
-                      color: ink,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -1,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    '打开你的 Neutbo 邮箱',
-                    style: TextStyle(color: sea, fontSize: 16),
-                  ),
-                  const SizedBox(height: 30),
-                  TextFormField(
-                    controller: email,
-                    enabled: !busy,
-                    keyboardType: TextInputType.emailAddress,
-                    textInputAction: TextInputAction.next,
-                    autocorrect: false,
-                    decoration: const InputDecoration(
-                      labelText: '邮箱',
-                      prefixIcon: Icon(Icons.alternate_email),
-                    ),
-                    validator: (v) =>
-                        v == null || !v.contains('@') ? '请输入邮箱地址' : null,
-                  ),
-                  const SizedBox(height: 14),
-                  TextFormField(
-                    controller: password,
-                    enabled: !busy,
-                    obscureText: hidden,
-                    autocorrect: false,
-                    enableSuggestions: false,
-                    onFieldSubmitted: (_) => signIn(),
-                    validator: (v) => v == null || v.isEmpty ? '请输入密码' : null,
-                    decoration: InputDecoration(
-                      labelText: '密码',
-                      prefixIcon: const Icon(Icons.lock_outline),
-                      suffixIcon: IconButton(
-                        onPressed: busy
-                            ? null
-                            : () => setState(() => hidden = !hidden),
-                        tooltip: hidden ? '显示密码' : '隐藏密码',
-                        icon: Icon(
-                          hidden
-                              ? Icons.visibility_outlined
-                              : Icons.visibility_off_outlined,
+  Future<void> _openWebLogin() async {
+    try {
+      await widget.device.openBrowser(
+        widget.api.server.replace(path: '/login'),
+      );
+    } on PlatformException {
+      if (mounted) setState(() => status = '无法打开系统浏览器。');
+    } on MailError catch (error) {
+      if (mounted) setState(() => status = error.message);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final signedIn = account;
+    if (signedIn != null) {
+      return MailboxScreen(
+        api: widget.api,
+        primary: signedIn,
+        store: accountStore!,
+        onLogout: _logout,
+      );
+    }
+    if (restoring) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+
+    final theme = Theme.of(context);
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 26),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 430),
+              child: Form(
+                key: form,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(16),
+                        child: Image.asset(
+                          'assets/neutbo-brand.png',
+                          width: 56,
+                          height: 56,
+                          fit: BoxFit.cover,
                         ),
                       ),
                     ),
-                  ),
-                  if (error != null) ...[
-                    const SizedBox(height: 12),
-                    Notice(error!),
-                  ],
-                  const SizedBox(height: 22),
-                  FilledButton.icon(
-                    onPressed: busy ? null : signIn,
-                    icon: const Icon(Icons.arrow_forward),
-                    label: Text(busy ? '登录中…' : '登录'),
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size.fromHeight(52),
+                    const SizedBox(height: 18),
+                    Text(
+                      'Neutbo Mail',
+                      style: theme.textTheme.headlineMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.5,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 17),
-                  const Text(
-                    '测试版 · 仅支持 Neutbo 邮箱密码登录',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: Color(0xff48605a)),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
-
-  Widget inbox() => Scaffold(
-    appBar: AppBar(
-      title: const Text(
-        'Neutbo Mail',
-        style: TextStyle(fontWeight: FontWeight.w700),
-      ),
-      actions: [
-        IconButton(
-          tooltip: '刷新',
-          onPressed: busy ? null : () => load(),
-          icon: const Icon(Icons.refresh),
-        ),
-        IconButton(
-          tooltip: '退出登录',
-          onPressed: busy ? null : () => logout(),
-          icon: const Icon(Icons.logout),
-        ),
-      ],
-    ),
-    body: RefreshIndicator(
-      onRefresh: load,
-      child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(18, 10, 18, 104),
-        children: [
-          Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: const Color(0xffdceee7),
-              borderRadius: BorderRadius.circular(22),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Icon(Icons.inbox_outlined, color: sea),
-                const SizedBox(height: 10),
-                const Text(
-                  '收件箱',
-                  style: TextStyle(
-                    fontSize: 26,
-                    fontWeight: FontWeight.w800,
-                    color: ink,
-                  ),
-                ),
-                Text(
-                  account!.email,
-                  style: const TextStyle(color: sea),
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
-            ),
-          ),
-          if (busy)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 14),
-              child: LinearProgressIndicator(),
-            ),
-          if (error != null)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              child: Notice(error!),
-            ),
-          if (!busy && rows.isEmpty && error == null)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 30),
-              child: Center(child: Text('还没有邮件，下拉可刷新。')),
-            ),
-          const SizedBox(height: 10),
-          ...rows.map(
-            (m) => Card(
-              color: Colors.white,
-              elevation: 0,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-                side: const BorderSide(color: line),
-              ),
-              child: ListTile(
-                leading: CircleAvatar(
-                  backgroundColor: m.unread ? const Color(0xffdceee7) : pale,
-                  child: Icon(
-                    m.unread
-                        ? Icons.mark_email_unread_outlined
-                        : Icons.mail_outline,
-                    color: sea,
-                    size: 20,
-                  ),
-                ),
-                title: Text(
-                  m.subject,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontWeight: m.unread ? FontWeight.w800 : FontWeight.w600,
-                  ),
-                ),
-                subtitle: Text(
-                  [m.sender, if (m.preview.isNotEmpty) m.preview].join(' · '),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(builder: (_) => ReadMail(message: m)),
+                    const SizedBox(height: 8),
+                    Text('登录你的邮箱', style: theme.textTheme.titleMedium),
+                    const SizedBox(height: 18),
+                    TextFormField(
+                      controller: email,
+                      enabled: !busy,
+                      validator: (value) =>
+                          validMailAddress((value ?? '').trim())
+                          ? null
+                          : '请输入完整邮箱地址。',
+                      keyboardType: TextInputType.emailAddress,
+                      autofillHints: const [AutofillHints.username],
+                      autocorrect: false,
+                      decoration: const InputDecoration(labelText: '邮箱地址'),
+                    ),
+                    const SizedBox(height: 10),
+                    TextFormField(
+                      controller: password,
+                      enabled: !busy,
+                      obscureText: hidden,
+                      autocorrect: false,
+                      enableSuggestions: false,
+                      autofillHints: const [AutofillHints.password],
+                      validator: (value) =>
+                          (value ?? '').isEmpty ? '请输入密码。' : null,
+                      onFieldSubmitted: (_) => _login(),
+                      decoration: InputDecoration(
+                        labelText: '密码',
+                        suffixIcon: IconButton(
+                          tooltip: hidden ? '显示密码' : '隐藏密码',
+                          onPressed: () => setState(() => hidden = !hidden),
+                          icon: Icon(
+                            hidden
+                                ? Icons.visibility_outlined
+                                : Icons.visibility_off_outlined,
+                          ),
+                        ),
+                      ),
+                    ),
+                    CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      title: const Text('在这台设备保持登录'),
+                      value: keep,
+                      onChanged: busy
+                          ? null
+                          : (value) => setState(() => keep = value ?? false),
+                    ),
+                    FilledButton(
+                      onPressed: busy ? null : _login,
+                      child: const Text('登录'),
+                    ),
+                    const SizedBox(height: 8),
+                    OutlinedButton.icon(
+                      onPressed: busy ? null : () => _login(google: true),
+                      icon: const Icon(Icons.login, size: 18),
+                      label: const Text('使用 Google 登录'),
+                    ),
+                    if (busy) ...[
+                      const Padding(
+                        padding: EdgeInsets.only(top: 10),
+                        child: LinearProgressIndicator(),
+                      ),
+                      if (googleCancel != null)
+                        TextButton(
+                          onPressed: _stopGoogle,
+                          child: const Text('取消 Google 登录'),
+                        ),
+                    ],
+                    if (status != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: Semantics(
+                          liveRegion: true,
+                          child: Text(status!),
+                        ),
+                      ),
+                    if (webLogin)
+                      TextButton(
+                        onPressed: _openWebLogin,
+                        child: const Text('打开 Neutbo Mail 网页'),
+                      ),
+                  ],
                 ),
               ),
             ),
           ),
-          if (more)
-            TextButton(
-              onPressed: busy ? null : () => load(next: true),
-              child: const Text('加载更多'),
-            ),
-        ],
-      ),
-    ),
-    floatingActionButton: FloatingActionButton.extended(
-      onPressed: () async {
-        final a = account;
-        if (a == null) return;
-        final result = await Navigator.of(context).push<String>(
-          MaterialPageRoute(
-            builder: (_) => ComposeMail(api: widget.api, account: a),
-          ),
-        );
-        if (!mounted) return;
-        if (result == 'expired') {
-          logout('登录已过期，请重新登录。');
-        } else if (result == 'sent') {
-          ScaffoldMessenger.of(context)
-              .showSnackBar(const SnackBar(content: Text('邮件已提交发送')));
-        }
-      },
-      icon: const Icon(Icons.edit_outlined),
-      label: const Text('写邮件'),
-    ),
-  );
-}
-
-String readable(Object e) => e is MailError ? e.message : '没能完成操作，请稍后再试。';
-
-class BrandMark extends StatelessWidget {
-  const BrandMark({super.key});
-  @override
-  Widget build(BuildContext context) => Container(
-    width: 58,
-    height: 58,
-    decoration: BoxDecoration(
-      color: sea,
-      borderRadius: BorderRadius.circular(18),
-    ),
-    child: const Icon(
-      Icons.mail_outline_rounded,
-      color: Colors.white,
-      size: 31,
-    ),
-  );
-}
-
-class Notice extends StatelessWidget {
-  const Notice(this.text, {super.key});
-  final String text;
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(14),
-    decoration: BoxDecoration(
-      color: Theme.of(context).colorScheme.errorContainer,
-      borderRadius: BorderRadius.circular(14),
-    ),
-    child: Text(
-      text,
-      style: TextStyle(color: Theme.of(context).colorScheme.onErrorContainer),
-    ),
-  );
-}
-
-class ReadMail extends StatelessWidget {
-  const ReadMail({super.key, required this.message});
-  final MailMessage message;
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('阅读邮件')),
-    body: ListView(
-      padding: const EdgeInsets.all(22),
-      children: [
-        Text(
-          message.subject,
-          style: Theme.of(context).textTheme.headlineSmall
-              ?.copyWith(fontWeight: FontWeight.bold),
         ),
-        const SizedBox(height: 12),
-        Text(
-          message.sender,
-          style: const TextStyle(color: sea, fontWeight: FontWeight.w700),
-        ),
-        if (message.address.isNotEmpty && message.address != message.sender)
-          Text(message.address),
-        if (message.time.isNotEmpty) Text(message.time),
-        const SizedBox(height: 14),
-        const Divider(),
-        const SizedBox(height: 14),
-        SelectableText(
-          message.body.isNotEmpty ? message.body : '此邮件没有纯文本正文，可在网页版查看完整内容。',
-        ),
-      ],
-    ),
-  );
-}
-
-class ComposeMail extends StatefulWidget {
-  const ComposeMail({super.key, required this.api, required this.account});
-  final MailApi api;
-  final MailAccount account;
-  @override
-  State<ComposeMail> createState() => _ComposeMailState();
-}
-
-class _ComposeMailState extends State<ComposeMail> {
-  final to = TextEditingController(),
-      subject = TextEditingController(),
-      body = TextEditingController();
-  bool busy = false;
-  String? error;
-
-  @override
-  void dispose() {
-    to.dispose();
-    subject.dispose();
-    body.dispose();
-    super.dispose();
-  }
-
-  Future<void> send() async {
-    if (busy) return;
-    if (body.text.trim().isEmpty) {
-      setState(() => error = '请填写邮件正文。');
-      return;
-    }
-    final recipient = to.text.trim();
-    final messageSubject = subject.text;
-    final messageBody = body.text;
-    final approved = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: const Text('发送这封邮件？'),
-        content: Text('收件人：$recipient'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(c, false),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(c, true),
-            child: const Text('确认发送'),
-          ),
-        ],
       ),
     );
-    if (!mounted || approved != true || busy) return;
-    setState(() {
-      busy = true;
-      error = null;
-    });
-    try {
-      await widget.api.send(
-        widget.account,
-        recipient,
-        messageSubject,
-        messageBody,
-      );
-      if (!mounted) return;
-      setState(() => busy = false);
-      Navigator.of(context).pop('sent');
-    } catch (e) {
-      if (!mounted) return;
-      if (e is MailError && e.code == 401) {
-        setState(() => busy = false);
-        Navigator.of(context).pop('expired');
-      } else {
-        setState(() {
-          busy = false;
-          error = readable(e);
-        });
-      }
-    }
   }
-
-  @override
-  Widget build(BuildContext context) => PopScope(
-    canPop: !busy,
-    child: Scaffold(
-      appBar: AppBar(title: const Text('写邮件')),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(20),
-          children: [
-            Text(
-              '发件人：${widget.account.email}',
-              style: const TextStyle(color: sea),
-            ),
-            const SizedBox(height: 18),
-            TextField(
-              controller: to,
-              enabled: !busy,
-              keyboardType: TextInputType.emailAddress,
-              textInputAction: TextInputAction.next,
-              decoration: const InputDecoration(labelText: '收件人'),
-            ),
-            const SizedBox(height: 13),
-            TextField(
-              controller: subject,
-              enabled: !busy,
-              textInputAction: TextInputAction.next,
-              decoration: const InputDecoration(labelText: '主题'),
-            ),
-            const SizedBox(height: 13),
-            TextField(
-              controller: body,
-              enabled: !busy,
-              minLines: 7,
-              maxLines: 14,
-              maxLength: 10000,
-              decoration: const InputDecoration(
-                labelText: '正文',
-                alignLabelWithHint: true,
-              ),
-            ),
-            if (error != null) ...[Notice(error!), const SizedBox(height: 12)],
-            FilledButton.icon(
-              onPressed: busy ? null : send,
-              icon: const Icon(Icons.send_outlined),
-              label: Text(busy ? '发送中…' : '发送'),
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
 }

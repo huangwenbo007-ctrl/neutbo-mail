@@ -206,7 +206,7 @@ const emailService = {
 	}) {
 		const conditions = [
 			eq(email.userId, userId),
-			eq(email.type, type),
+			...(type == null ? [] : [eq(email.type, type)]),
 			eq(email.isDel, isDel.NORMAL),
 			eq(account.isDel, isDel.NORMAL),
 		];
@@ -1457,9 +1457,10 @@ const emailService = {
 		await orm(c).delete(email).where(eq(email.accountId, accountId)).run();
 	},
 
-	async read(c, params, userId) {
+	async read(c, params, userId, read = true) {
 		const { emailIds } = params;
-		await orm(c).update(email).set({ unread: emailConst.unread.READ }).where(and(eq(email.userId, userId), inArray(email.emailId, emailIds)));
+		await orm(c).update(email).set({ unread: read ? emailConst.unread.READ : emailConst.unread.UNREAD })
+			.where(and(eq(email.userId, userId), inArray(email.emailId, emailIds)));
 	}
 };
 

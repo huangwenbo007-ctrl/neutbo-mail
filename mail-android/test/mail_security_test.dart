@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:neutbo_mail/mail_api.dart';
+import 'package:neutbo_mail/mail_store.dart';
 
 const profile = {
   'code': 200,
@@ -16,6 +17,80 @@ const inbox = {
 };
 
 void main() {
+  test('草稿按账号隔离并保留待确认的发信状态', () async {
+    final device = MemoryMailDevice();
+    final first = MailStore(device, 'server-A:user:1');
+    final draft = MailDraft(
+      mailbox: 'neutbo:1',
+      subject: '邮件主题',
+      body: '尚未确认',
+      pendingSend: true,
+    );
+    await first.saveDraft(draft);
+    expect(await MailStore(device, 'server-A:user:2').drafts(), isEmpty);
+    expect(await MailStore(device, 'server-B:user:1').drafts(), isEmpty);
+    final restored = (await MailStore(
+      device,
+      'server-A:user:1',
+    ).drafts()).single;
+    expect(restored.id, draft.id);
+    expect(restored.body, '尚未确认');
+    expect(restored.pendingSend, isTrue);
+  });
+
+  test('未读视图跨越全是已读的批次且保持分页位置', () async {
+    var listRequests = 0;
+    final api = MailApi(
+      transport: (method, uri, auth, body) async {
+        switch (uri.path) {
+          case '/api/login':
+            return {
+              'code': 200,
+              'data': {'token': 'fixture-session'},
+            };
+          case '/api/my/loginUserInfo':
+            return profile;
+          case '/api/email/list':
+            expect(uri.queryParameters['full'], '0');
+            final cursor = int.parse(uri.queryParameters['emailId']!);
+            final first = cursor == 0 ? 300 : cursor - 1;
+            final batch = listRequests++;
+            return {
+              'code': 200,
+              'data': {
+                'list': [
+                  for (var i = 0; i < 50; i++)
+                    {'emailId': first - i, 'unread': batch < 4 ? 1 : 0},
+                ],
+              },
+            };
+          default:
+            throw StateError(uri.path);
+        }
+      },
+    );
+    final account = await api.signIn('demo@example.com', 'test-only');
+    final first = await api.page(
+      account,
+      MailFolder.unread,
+      null,
+      const MailQuery(),
+      all: false,
+    );
+    expect(first.rows, isEmpty);
+    expect(first.next, '101');
+    final second = await api.page(
+      account,
+      MailFolder.unread,
+      first.next,
+      const MailQuery(),
+      all: false,
+    );
+    expect(second.rows.map((item) => item.id), [
+      for (var id = 100; id > 80; id--) id,
+    ]);
+    expect(second.next, '81');
+  });
   test('旧请求完成后不会影响新会话', () async {
     final old = Completer<Map<String, dynamic>>();
     final api = MailApi(

@@ -76,12 +76,88 @@ it('registers and logs in with an emailed code, then rejects replay', async () =
   expect((await post('/register', {email:'replay@example.com', password:'test-password', ...verified})).code).not.toBe(200);
 });
 
-async function registerPasswordUser(email) {
+async function registerPasswordUser(email, externalEmail) {
   const credentials = { email, password: 'test-password' };
-  const verified = await proof();
+  const verified = await proof(externalEmail);
   expect((await post('/register', {...credentials, ...verified})).code).toBe(200);
   return credentials;
 }
+
+it('serves attachment bytes only for the authenticated mailbox and selected message', async () => {
+  const account = await registerPasswordUser('attachment-owner@example.com');
+  const token = (await post('/login', account)).data.token;
+  const mailbox = await env.db.prepare('SELECT user_id, account_id FROM account WHERE email = ?')
+    .bind(account.email).first();
+  const { email_id } = await env.db.prepare(
+    'INSERT INTO email (user_id, account_id, subject) VALUES (?, ?, ?) RETURNING email_id'
+  ).bind(mailbox.user_id, mailbox.account_id, 'Attachment fixture').first();
+  const key = 'attachments/private-download-fixture.txt';
+  const { att_id } = await env.db.prepare(
+    'INSERT INTO attachments (user_id, account_id, email_id, key, filename) VALUES (?, ?, ?, ?, ?) RETURNING att_id'
+  ).bind(mailbox.user_id, mailbox.account_id, email_id, key, 'fixture.txt').first();
+  await env.kv.put(key, 'sample attachment', {metadata: {contentType: 'text/plain'}});
+
+  const url = (id) => 'https://local.test/api/email/attachment?emailId=' + id + '&attId=' + att_id;
+  const request = (id, authorization) => SELF.fetch(url(id), {headers: {Authorization: authorization}});
+  const allowed = await request(email_id, token);
+  expect(allowed.status).toBe(200);
+  expect(allowed.headers.get('content-type')).toBe('application/octet-stream');
+  expect(allowed.headers.get('cache-control')).toBe('private, no-store');
+  expect(await allowed.text()).toBe('sample attachment');
+  expect((await request(email_id + 1, token)).status).toBe(404);
+
+  const another = await registerPasswordUser('other-reader@example.com', 'another-reader@external.test');
+  const otherToken = (await post('/login', another)).data.token;
+  expect((await request(email_id, otherToken)).status).toBe(404);
+});
+
+it('updates the unread flag for an owned mail and keeps the existing read route', async () => {
+  const account = await registerPasswordUser('unread-fixture@example.com');
+  const token = (await post('/login', account)).data.token;
+  const mailbox = await env.db.prepare('SELECT user_id, account_id FROM account WHERE email = ?')
+    .bind(account.email).first();
+  const { email_id } = await env.db.prepare(
+    'INSERT INTO email (user_id, account_id, unread) VALUES (?, ?, 0) RETURNING email_id'
+  ).bind(mailbox.user_id, mailbox.account_id).first();
+  const setRead = async (path) => {
+    const response = await SELF.fetch('https://local.test/api/email/' + path, {
+      method: 'PUT',
+      headers: { Authorization: token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ emailIds: [email_id] }),
+    });
+    expect((await response.json()).code).toBe(200);
+    return await env.db.prepare('SELECT unread FROM email WHERE email_id = ?')
+      .bind(email_id).first('unread');
+  };
+  expect(await setRead('read')).toBe(1);
+  expect(await setRead('unread')).toBe(0);
+});
+
+it('filters starred mail by mailbox and search while keeping the legacy combined view', async () => {
+  const credentials = await registerPasswordUser('starred-fixture@example.com');
+  const token = (await post('/login', credentials)).data.token;
+  const mailbox = await env.db.prepare('SELECT user_id, account_id FROM account WHERE email = ?')
+    .bind(credentials.email).first();
+  const alias = await env.db.prepare(
+    'INSERT INTO account (user_id, email) VALUES (?, ?) RETURNING account_id'
+  ).bind(mailbox.user_id, 'alias@example.com').first('account_id');
+  for (const [id, subject] of [[mailbox.account_id, 'First subject'], [alias, 'Second subject']]) {
+    const emailId = await env.db.prepare(
+      'INSERT INTO email (user_id, account_id, subject) VALUES (?, ?, ?) RETURNING email_id'
+    ).bind(mailbox.user_id, id, subject).first('email_id');
+    await env.db.prepare('INSERT INTO star (user_id, email_id) VALUES (?, ?)')
+      .bind(mailbox.user_id, emailId).run();
+  }
+  const list = async (query) => (await SELF.fetch(
+    'https://local.test/api/star/list?size=20&full=0' + query,
+    {headers: {Authorization: token}},
+  )).json();
+  const combined = await list('');
+  expect(combined.data.list).toHaveLength(2);
+  const separate = await list('&accountId=' + mailbox.account_id + '&allReceive=0&searchType=subject&text=First');
+  expect(separate.data.scoped).toBe(true);
+  expect(separate.data.list.map(row => row.subject)).toEqual(['First subject']);
+});
 
 it('enforces the concurrent password limit across email case and resets after a minute', async () => {
   const credentials = await registerPasswordUser('limited@example.com');

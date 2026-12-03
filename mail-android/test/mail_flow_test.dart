@@ -36,10 +36,20 @@ void main() {
                 },
               },
             };
+          case '/api/account/list':
+          case '/api/my/external-mailboxes':
+          case '/api/email/attList':
+            return {'code': 200, 'data': <Object>[]};
+          case '/api/email/read':
+          case '/api/logout':
+            return {'code': 200};
           case '/api/email/list':
             expect(auth, 'example-session');
             expect(uri.queryParameters['accountId'], '7');
-            expect(uri.queryParameters['full'], '1');
+            expect(
+              uri.queryParameters['full'],
+              uri.queryParameters['emailId'] == '0' ? '0' : '1',
+            );
             return {
               'code': 200,
               'data': {

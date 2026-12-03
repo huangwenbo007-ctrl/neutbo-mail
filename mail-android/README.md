@@ -1,21 +1,24 @@
-# Neutbo Mail Android 0.1.1
+# Neutbo Mail 安卓 0.2.0
 
-Flutter 安卓试用版，使用现有的 `https://mail.neutbo.com/api/`。
-包含 Neutbo 邮箱密码登录、收件箱和翻页、纯文本读信、单收件人发信。
-不包含 Google 登录、Turnstile 验证流程、外部邮箱、附件、推送和离线缓存。
-会话只留在进程内，不保存密码；退出 App 后可能需要重新登录。
-阅读邮件时不运行 HTML 或加载远程图片。
+安卓端可以登录 Neutbo Mail，按账号切换或在统一收件箱阅读邮件。底部可切换收件箱、未读、已发送、星标和草稿。支持搜索、多选标记已读或未读、回复、回复全部、转发，以及添加和保存附件。
 
-## 在 Windows 上运行
-1. 解压，在 Android Studio 配好 Android SDK，安装 Flutter。
-2. 终端进入本项目根目录，先执行 `flutter doctor`。
-3. Android 模拟器开机后执行 `flutter pub get`，再执行 `flutter run`。
-4. 生成 ARM64 内测 APK：`flutter build apk --release --target-platform android-arm64`。
-   项目默认使用调试签名，只用于内测，不是 Google Play 的发布包。
+## 添加外部邮箱
 
-## 验证
-`flutter analyze`、`flutter test`。自动测试使用模拟接口，不访问邮箱、不发送真实邮件。
-实机先用测试账号验收：登录 → 看收件箱 → 读信 → 给自己的测试邮箱发信 → 回信并下拉刷新。
-如果网站要求额外验证，用网页版完成相应操作；不要把邮箱密码发到聊天里。
+点击右上角的「外部邮箱」，选择服务并填写完整地址。每台设备首次连接时单独授权。邮箱地址和显示名称通过 Neutbo Mail 服务同步，授权码和授权令牌由手机加密保存。
 
-安全行为及范围见 [SECURITY_NOTES.md](SECURITY_NOTES.md)。内测版使用独立应用 ID，可与 0.1.0 并存。
+- Gmail 使用 Google 账号生成的应用专用密码。
+- QQ 和 163 邮箱先开启 IMAP 和 SMTP，再使用邮箱生成的授权码。
+- Outlook.com 先开启 IMAP，再通过 Microsoft 授权。发布者可用 `NEUTBO_OUTLOOK_CLIENT_ID` 提供支持个人 Microsoft 账号的公开客户端 ID，并在应用注册中启用公开客户端流。内测也可以在界面填写客户端 ID。
+
+「使用 Google 登录」用于登录已有的 Neutbo Mail 账号。首次绑定可在 Neutbo Mail 网页完成。本分支的 Worker 复用了 Windows 版的 Google 登录接口。
+
+## 构建内测版
+
+1. 配置 Flutter 3.47 或更新版本和 Android SDK。本项目最低使用 Dart 3.13.5。
+2. 在 `mail-android` 目录执行 `flutter pub get`。
+3. 执行 `flutter analyze` 和 `flutter test`，再使用测试设备执行 `flutter run`。
+4. 使用 `flutter build apk --release --target-platform android-arm64` 生成 ARM64 内测包。项目默认使用调试签名。与 0.1.1 使用相同的应用 ID，使用相同签名时可覆盖升级。
+
+构建默认连接 `https://mail.neutbo.com`。测试可以通过 `--dart-define=NEUTBO_MAIL_ORIGIN=https://你的独立测试域名` 指向配套服务。附件安全下载和设置未读使用本分支新增的 Worker 接口。启用 Google 登录时，现有数据库需要应用 [客户端登录凭证表结构](../mail-worker/src/init/login-schema.js)，并配置与测试域名对应的 Google Web 客户端。新建测试库初始化时会建立这张表。上线前请在测试环境验证 Google 登录、四家外部邮箱的收发、附件下载、进程重启后的草稿和退出登录。
+
+本地数据和权限设计见 [安全说明](SECURITY_NOTES.md)。

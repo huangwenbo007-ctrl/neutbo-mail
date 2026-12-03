@@ -24,6 +24,10 @@ app.get('/email/attList', async (c) => {
 	return c.json(result.ok(attList));
 });
 
+app.get('/email/attachment', c => {
+	return attService.download(c, c.req.query(), userContext.getUserId(c));
+});
+
 app.post('/email/send', async (c) => {
 	const email = await emailService.send(c, await c.req.json(), userContext.getUserId(c));
 	return c.json(result.ok(email));
@@ -33,4 +37,14 @@ app.put('/email/read', async (c) => {
 	await emailService.read(c, await c.req.json(), userContext.getUserId(c));
 	return c.json(result.ok());
 })
+
+app.put('/email/unread', async c => {
+	const { emailIds } = await c.req.json().catch(() => null) ?? {};
+	if (!Array.isArray(emailIds) || emailIds.length === 0 || emailIds.length > 50 ||
+		!emailIds.every(id => Number.isSafeInteger(id) && id > 0)) {
+		return c.json(result.fail('请提供有效的邮件编号。', 400));
+	}
+	await emailService.read(c, { emailIds }, userContext.getUserId(c), false);
+	return c.json(result.ok());
+});
 

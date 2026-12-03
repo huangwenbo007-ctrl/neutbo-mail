@@ -8,10 +8,17 @@ import oauthService from './service/oauth-service';
 import analysisService from './service/analysis-service';
 import registrationEmailService from './service/registration-email-service';
 import { clearPasswordLoginRate } from './service/password-login-rate';
+import { DESKTOP_GOOGLE_STATE_PREFIX } from './api/desktop-login-api';
 export default {
 	 async fetch(req, env, ctx) {
 
 		const url = new URL(req.url)
+
+		if (req.method === 'GET' && url.pathname === '/login' &&
+			url.searchParams.get('state')?.startsWith(DESKTOP_GOOGLE_STATE_PREFIX)) {
+			url.pathname = '/oauth/desktop/google/callback';
+			return app.fetch(new Request(url.toString(), req), env, ctx);
+		}
 
 		// The public landing page is the website homepage; the mailbox remains at /login.
 		if (url.pathname === '/' && (req.method === 'GET' || req.method === 'HEAD')) {
