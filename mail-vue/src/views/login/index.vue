@@ -130,7 +130,7 @@
         </template>
         <div class="public-info-links">
           <a href="/">关于 Neutbo Mail</a>
-          <a href="/privacy.html">隐私政策</a>
+          <a href="/privacy">隐私政策</a>
         </div>
       </div>
     </div>
