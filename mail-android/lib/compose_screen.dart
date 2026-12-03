@@ -31,7 +31,11 @@ class _ComposeScreenState extends State<ComposeScreen>
   late List<MailAttachment> files;
   late String mailboxKey;
   late bool deliveryPending, showCopies;
-  bool busy = false, expired = false, allowPop = false, touched = false;
+  bool busy = false,
+      confirming = false,
+      expired = false,
+      allowPop = false,
+      touched = false;
   String? status;
   Timer? autosave;
 
@@ -220,6 +224,7 @@ class _ComposeScreenState extends State<ComposeScreen>
         ],
       );
       if (!mounted) return;
+      setState(() => confirming = true);
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
@@ -243,6 +248,7 @@ class _ComposeScreenState extends State<ComposeScreen>
         ),
       );
       if (confirmed != true || !mounted) return;
+      setState(() => confirming = false);
       deliveryPending = true;
       if (!await _save(showStatus: false)) {
         deliveryPending = false;
@@ -274,7 +280,12 @@ class _ComposeScreenState extends State<ComposeScreen>
         });
       }
     } finally {
-      if (mounted && !allowPop) setState(() => busy = false);
+      if (mounted && !allowPop) {
+        setState(() {
+          busy = false;
+          confirming = false;
+        });
+      }
     }
   }
 
@@ -415,7 +426,7 @@ class _ComposeScreenState extends State<ComposeScreen>
                     ),
                 ],
               ),
-              if (busy) const LinearProgressIndicator(),
+              if (busy && !confirming) const LinearProgressIndicator(),
               if (deliveryPending) ...[
                 const SizedBox(height: 12),
                 const Text('这封邮件的发信结果待确认。'),

@@ -338,11 +338,20 @@ class ExternalMailbox implements MailboxClient {
     final upper = before - 1;
     // Bound the UID search scope even for very large or sparse mailboxes.
     final lower = (upper - 4095).clamp(1, upper).toInt();
+    final range = imap.MessageSequence.fromRange(
+      lower,
+      upper,
+      isUidSequence: true,
+    );
     final search = imap.SearchQueryBuilder.from(words, field)
-      ..add(imap.SearchTerm('UID $lower:$upper'))
-      ..add(imap.SearchTerm('UNDELETED'));
-    if (folder == MailFolder.unread) search.add(imap.SearchTerm('UNSEEN'));
-    if (folder == MailFolder.starred) search.add(imap.SearchTerm('FLAGGED'));
+      ..add(imap.UidSearchTerm(range))
+      ..add(const imap.SearchTermUndeleted());
+    if (folder == MailFolder.unread) {
+      search.add(const imap.SearchTermUnseen());
+    }
+    if (folder == MailFolder.starred) {
+      search.add(const imap.SearchTermFlagged());
+    }
     final result = await incoming.uidSearchMessagesWithQuery(search);
     final ids =
         (result.matchingSequence?.toList() ?? <int>[])

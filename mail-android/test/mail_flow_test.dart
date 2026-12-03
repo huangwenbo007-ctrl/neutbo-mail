@@ -79,6 +79,7 @@ void main() {
       },
     );
     await tester.pumpWidget(NeutboMailApp(api: api));
+    await tester.pumpAndSettle();
     await tester.enterText(
       find.byType(TextFormField).at(0),
       'demo@example.com',
