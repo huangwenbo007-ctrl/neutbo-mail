@@ -256,7 +256,7 @@ const loginService = {
 		return { type: regKeyRow.roleId, regKeyId: regKeyRow.regKeyId };
 	},
 
-	async login(c, params, noVerifyPwd = false) {
+	async login(c, params, noVerifyPwd = false, expectedSession = null) {
 
 
 		const { email, password, turnstileToken } = params;
@@ -279,6 +279,10 @@ const loginService = {
 
 		if(userRow.status === userConst.status.BAN) {
 			throw new BizError(t('isBanUser'));
+		}
+
+		if (expectedSession && (userRow.userId !== expectedSession.userId || userRow.generation !== expectedSession.generation)) {
+			throw new BizError('登录已失效，请重新使用 Google 登录。', 401);
 		}
 
 		if (!noVerifyPwd && !await cryptoUtils.verifyPassword(password, userRow.salt, userRow.password)) {
