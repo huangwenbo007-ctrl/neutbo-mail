@@ -12,17 +12,34 @@ public sealed record ExternalMailboxConfig(string Id, string Provider, string Em
         "qq" => "QQ 邮箱", "netease" => "163 邮箱", "gmail" => "Gmail", "outlook" => "Outlook.com", _ => Provider
     };
 
-    public bool UsesOAuth => Provider is "gmail" or "outlook";
     public string Label => string.IsNullOrWhiteSpace(Name) ? Email : Name + " · " + Email;
 }
 
-internal sealed record ExternalCredential(string? AuthorizationCode, string? ClientId, string? ClientSecret, string? RefreshToken);
+internal sealed record ExternalCredential(string? AuthorizationCode, string? ClientId, string? ClientSecret, string? RefreshToken)
+{
+    public override string ToString() => nameof(ExternalCredential);
+
+    // Existing Gmail connections have a refresh token and no app password.
+    public bool UsesOAuth(ExternalMailboxConfig mailbox) =>
+        mailbox.Provider == "outlook" ||
+        (mailbox.Provider == "gmail" && string.IsNullOrWhiteSpace(AuthorizationCode));
+
+    public static string ReadAppPassword(string provider, string input)
+    {
+        string password = provider == "gmail" ? string.Concat(input.Where(character => !char.IsWhiteSpace(character))) : input.Trim();
+        if (provider == "gmail" && (password.Length != 16 || password.Any(character => !char.IsAsciiLetterOrDigit(character))))
+            throw new MailApiException("请输入 Google 帐号生成的 16 位应用专用密码。", 400);
+        if (password.Length == 0)
+            throw new MailApiException("请输入邮箱平台生成的客户端授权码。", 400);
+        return password;
+    }
+}
 
 internal sealed class ExternalCredentialStore
 {
     private static readonly byte[] Purpose = "Neutbo Mail Windows external mailbox credential v1"u8.ToArray();
     private readonly string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "NeutboMail", "MailboxCredentials");
+        MailApi.LocalStorageFolder, "MailboxCredentials");
 
     public ExternalCredential? Read(MailAccount owner, ExternalMailboxConfig config)
     {
@@ -72,24 +89,31 @@ internal sealed class ExternalAuthorization(ExternalOAuth oauth, ExternalMailbox
     private readonly SemaphoreSlim gate = new(1, 1);
     private ExternalOAuthGrant? grant = initialGrant;
     private ExternalCredential credential = saved;
+    private string? persistedRefreshToken = saved.RefreshToken;
+
+    public bool UsesOAuth => credential.UsesOAuth(mailbox);
 
     public async Task<string> GetAsync(CancellationToken cancellationToken)
     {
-        if (!mailbox.UsesOAuth)
+        if (!UsesOAuth)
             return credential.AuthorizationCode ?? throw new MailApiException("此电脑尚未保存邮箱授权码。", 428);
 
         await gate.WaitAsync(cancellationToken);
         try
         {
-            if (grant != null && grant.ExpiresAt > DateTimeOffset.UtcNow.AddMinutes(1)) return grant.AccessToken;
-            if (string.IsNullOrEmpty(credential.ClientId) || string.IsNullOrEmpty(credential.RefreshToken))
-                throw new MailApiException("此电脑尚未完成邮箱授权。", 428);
-            grant = await oauth.RefreshAsync(mailbox.Provider, credential.ClientId, credential.ClientSecret,
-                credential.RefreshToken, cancellationToken);
-            if (grant.RefreshToken != credential.RefreshToken)
+            if (grant == null || grant.ExpiresAt <= DateTimeOffset.UtcNow.AddMinutes(1))
             {
-                credential = credential with { RefreshToken = grant.RefreshToken };
-                persistRotation?.Invoke(credential);
+                if (string.IsNullOrEmpty(credential.ClientId) || string.IsNullOrEmpty(credential.RefreshToken))
+                    throw new MailApiException("此电脑尚未完成邮箱授权。", 428);
+                grant = await oauth.RefreshAsync(mailbox.Provider, credential.ClientId, credential.ClientSecret,
+                    credential.RefreshToken, cancellationToken);
+                if (grant.RefreshToken != credential.RefreshToken)
+                    credential = credential with { RefreshToken = grant.RefreshToken };
+            }
+            if (persistRotation != null && credential.RefreshToken != persistedRefreshToken)
+            {
+                persistRotation(credential);
+                persistedRefreshToken = credential.RefreshToken;
             }
             return grant.AccessToken;
         }

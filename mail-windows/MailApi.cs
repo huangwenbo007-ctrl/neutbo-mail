@@ -5,6 +5,10 @@ using System.Net;
 using System.Net.Http;
 using System.Net.Http.Json;
 using System.Net.Http.Headers;
+using System.Net.Sockets;
+using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -117,7 +121,10 @@ public sealed class MailApiException(string message, int code) : Exception(messa
 
 public sealed class MailApi : IDisposable
 {
-    private const string Origin = "https://mail.neutbo.com";
+    private const string ProductionOrigin = "https://mail.neutbo.com";
+    private static readonly string Origin = ConfiguredOrigin();
+    internal static bool IsPreview => Origin != ProductionOrigin;
+    internal static string LocalStorageFolder => IsPreview ? "NeutboMailPreview" : "NeutboMail";
     public const int PageSize = 20;
     internal const int AttachmentCountLimit = 10;
     internal const int AttachmentSizeLimit = 18 * 1024 * 1024;
@@ -127,14 +134,80 @@ public sealed class MailApi : IDisposable
 
     private sealed record Envelope(int Code, string? Message, JsonElement Data);
     private sealed record SignInResult(string Token);
+    private sealed record DesktopLoginStatus(bool Enabled);
     private sealed record Profile(MailAccount Account);
 
     public MailApi() : this(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false }) { }
     public MailApi(HttpMessageHandler handler) => http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(25) };
 
+    private static string ConfiguredOrigin()
+    {
+        string? configured = typeof(MailApi).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
+            .SingleOrDefault(attribute => attribute.Key == "MailServerOrigin")?.Value;
+        if (configured == null) return ProductionOrigin;
+        if (!Uri.TryCreate(configured, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps ||
+            uri.UserInfo.Length != 0 || uri.PathAndQuery != "/" || uri.Fragment.Length != 0)
+            throw new InvalidOperationException("The mailbox server must be an HTTPS origin.");
+        return uri.GetLeftPart(UriPartial.Authority);
+    }
+
     public async Task<MailAccount> SignInAsync(string email, string password, CancellationToken cancellationToken)
     {
         var result = await RequestAsync<SignInResult>(HttpMethod.Post, "login", new { email, password }, cancellationToken);
+        return await LoadSignedInAccountAsync(result, cancellationToken);
+    }
+
+    internal async Task<MailAccount> SignInWithGoogleAsync(CancellationToken cancellationToken, Action<Uri>? openBrowser = null)
+    {
+        const string unavailable = "当前服务器尚未启用 Windows Google 登录。";
+        DesktopLoginStatus status;
+        try
+        {
+            status = await RequestAsync<DesktopLoginStatus>(HttpMethod.Get, "oauth/desktop/status", null, cancellationToken);
+        }
+        catch (MailApiException error) when (error.Code == 404)
+        {
+            throw new MailApiException(unavailable, 503);
+        }
+        if (!status.Enabled) throw new MailApiException(unavailable, 503);
+
+        string state = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
+        string verifier = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
+        string challenge = Convert.ToHexStringLower(SHA256.HashData(Encoding.ASCII.GetBytes(verifier)));
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromMinutes(5));
+        try
+        {
+            using var listener = new LoopbackAuthorization("127.0.0.1");
+            string query = FormattableString.Invariant($"?port={listener.RedirectUri.Port}&state={state}&challenge={challenge}");
+            timeout.Token.ThrowIfCancellationRequested();
+            (openBrowser ?? LoopbackAuthorization.OpenBrowser)(new Uri(Origin + "/api/oauth/desktop/google/start" + query));
+            var callback = await listener.ReceiveAsync(state, timeout.Token);
+            if (callback.Code is not { Length: 64 } code)
+            {
+                string message = callback.Error switch
+                {
+                    "bind_required" => "请先在 Neutbo Mail 网页使用 Google 登录，并完成邮箱绑定。",
+                    "access_denied" => "已取消 Google 登录。",
+                    _ => "未能完成 Google 登录，请返回这里重试。"
+                };
+                throw new MailApiException(message, 422);
+            }
+            var result = await RequestAsync<SignInResult>(HttpMethod.Post, "oauth/desktop/exchange", new { code, verifier }, timeout.Token);
+            return await LoadSignedInAccountAsync(result, timeout.Token);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && timeout.IsCancellationRequested)
+        {
+            throw new MailApiException("等待 Google 登录超时，请重试。", 408);
+        }
+        catch (SocketException)
+        {
+            throw new MailApiException("Windows 无法接收浏览器的登录结果，请重试。", 503);
+        }
+    }
+
+    private async Task<MailAccount> LoadSignedInAccountAsync(SignInResult result, CancellationToken cancellationToken)
+    {
         if (string.IsNullOrWhiteSpace(result.Token)) throw new MailApiException("登录响应缺少会话信息。", 502);
         token = result.Token;
         try

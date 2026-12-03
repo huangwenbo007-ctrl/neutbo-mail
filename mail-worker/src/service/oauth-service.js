@@ -9,6 +9,7 @@ import {googleCredentials} from "./google-credentials";
 import {externalEmail as normalizeExternalEmail} from "./registration-email-service";
 import {t} from '../i18n/i18n';
 import {sign, verify} from 'hono/jwt';
+import {createDesktopLoginCode} from './desktop-login-code';
 
 const oauthService = {
 
@@ -136,7 +137,7 @@ const oauthService = {
 		return await this.saveAndLogin(c, userInfo);
 	},
 
-	async googleLogin(c, params) {
+	async googleLogin(c, params, desktopChallenge = null) {
 
 		const { code, redirectUri, codeVerifier } = params;
 		if (typeof codeVerifier !== 'string' || !/^[0-9a-f]{64}$/.test(codeVerifier)) throw new BizError('登录请求已失效，请重新登录');
@@ -185,14 +186,22 @@ const oauthService = {
 		userInfo.avatar = userInfo.picture;
 		userInfo.platform = 'google';
 
-		return await this.saveAndLogin(c, userInfo);
+		return await this.saveAndLogin(c, userInfo, desktopChallenge);
 	},
 
-	async saveAndLogin(c, userInfo) {
+	async saveAndLogin(c, userInfo, desktopChallenge = null) {
 
 		const oauthRow = await this.saveUser(c, userInfo);
 		if (oauthRow.userId === -1) throw new BizError('第三方账号正在处理中，请稍后重试');
 		const userRow = await userService.selectByIdIncludeDel(c, oauthRow.userId);
+
+		if (desktopChallenge) {
+			if (oauthRow.userId === 0) return { desktopCode: null };
+			const session = await userService.activeSessionGeneration(c, oauthRow.userId);
+			if (!userRow || !session) throw new BizError('账号当前不可登录。', 401);
+			const desktopCode = await createDesktopLoginCode(c.env.db, { userId: oauthRow.userId, generation: session.generation }, desktopChallenge);
+			return { desktopCode };
+		}
 
 		if (!userRow) {
 			if (oauthRow.userId !== 0 || !c.env.jwt_secret) throw new BizError('第三方账号状态异常');

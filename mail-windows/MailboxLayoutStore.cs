@@ -24,7 +24,7 @@ internal sealed record MailboxLayout(bool ReaderBelow = false, bool CompactList 
 internal sealed class MailboxLayoutStore(string? path = null)
 {
     private readonly string file = path ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "NeutboMail", "desktop-layout.json");
+        MailApi.LocalStorageFolder, "desktop-layout.json");
 
     internal MailboxLayout Load()
     {

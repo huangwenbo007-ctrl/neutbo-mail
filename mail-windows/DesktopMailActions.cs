@@ -22,9 +22,10 @@ internal static class DesktopMailActions
     internal static async Task<bool> SaveAttachmentAsync(Window window, MailAttachment attachment, MailApi api,
         IExternalMailbox? external, CancellationToken ct)
     {
-        var invalid = Path.GetInvalidFileNameChars();
-        var name = string.Concat(attachment.DisplayName.Select(character => invalid.Contains(character) ? '_' : character));
-        var dialog = new SaveFileDialog { FileName = name, Title = "保存邮件附件", OverwritePrompt = true };
+        var dialog = new SaveFileDialog
+        {
+            FileName = AttachmentFileName.Suggest(attachment.DisplayName), Title = "保存邮件附件", OverwritePrompt = true
+        };
         if (dialog.ShowDialog(window) != true) return false;
 
         var directory = Path.GetDirectoryName(dialog.FileName)!;

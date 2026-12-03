@@ -24,7 +24,6 @@
       <SolidColorBrush x:Key="AccentPressed" Color="#193A82"/>
       <SolidColorBrush x:Key="BrandWash" Color="#E9F0FF"/>
       <SolidColorBrush x:Key="BrandPanel" Color="#19325B"/>
-      <SolidColorBrush x:Key="AvatarInk" Color="#2E5081"/>
       <SolidColorBrush x:Key="OnAccent" Color="#FFFFFF"/>
       <SolidColorBrush x:Key="Star" Color="#875800"/>
       <SolidColorBrush x:Key="Error" Color="#A32530"/>
@@ -143,21 +142,26 @@
       </Style>
       <Style TargetType="RadioButton" x:Key="Folder">
         <Setter Property="Cursor" Value="Hand"/>
-        <Setter Property="Padding" Value="12,8"/>
-        <Setter Property="Margin" Value="0,2"/>
+        <Setter Property="Padding" Value="9,5"/>
+        <Setter Property="Margin" Value="0,1"/>
         <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
         <Setter Property="Foreground" Value="{StaticResource Ink}"/>
         <Setter Property="Template">
           <Setter.Value>
             <ControlTemplate TargetType="RadioButton">
-              <Border x:Name="FolderSurface" Background="Transparent" CornerRadius="{StaticResource ControlRadius}" Padding="{TemplateBinding Padding}"
-                      BorderBrush="Transparent" BorderThickness="1">
-                <ContentPresenter RecognizesAccessKey="True"/>
-              </Border>
+              <Grid>
+                <Border x:Name="FolderSurface" Background="Transparent" CornerRadius="6" Padding="{TemplateBinding Padding}"
+                        BorderBrush="Transparent" BorderThickness="1">
+                  <ContentPresenter RecognizesAccessKey="True"/>
+                </Border>
+                <Border x:Name="FolderCue" Width="3" HorizontalAlignment="Left" Margin="0,5" CornerRadius="1"
+                        Background="{StaticResource Accent}" Visibility="Collapsed" IsHitTestVisible="False"/>
+              </Grid>
               <ControlTemplate.Triggers>
                 <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="FolderSurface" Property="Background" Value="{StaticResource Surface}"/></Trigger>
                 <Trigger Property="IsChecked" Value="True">
                   <Setter TargetName="FolderSurface" Property="Background" Value="{StaticResource Selected}"/>
+                  <Setter TargetName="FolderCue" Property="Visibility" Value="Visible"/>
                   <Setter Property="Foreground" Value="{StaticResource Accent}"/>
                   <Setter Property="FontWeight" Value="SemiBold"/>
                 </Trigger>

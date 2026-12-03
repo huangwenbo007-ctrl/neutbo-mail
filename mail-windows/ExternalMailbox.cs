@@ -1,8 +1,11 @@
 using System.IO;
+using System.Net;
+using System.Net.Http;
 using System.Net.Sockets;
 using System.Text.Json;
 using MailKit;
 using MailKit.Net.Imap;
+using MailKit.Net.Proxy;
 using MailKit.Net.Smtp;
 using MailKit.Search;
 using MailKit.Security;
@@ -18,11 +21,18 @@ internal interface IExternalMailbox
     Task<MailMessage> ReadAsync(MailMessage summary, CancellationToken ct);
     Task MarkReadAsync(MailMessage summary, CancellationToken ct);
     Task MarkReadBatchAsync(IReadOnlyList<MailMessage> messages, CancellationToken ct);
+    Task SetStarAsync(MailMessage summary, bool starred, CancellationToken ct);
     Task DownloadAsync(string key, Stream destination, CancellationToken ct, long? remaining = null);
     Task<string?> SendAsync(MailAccount sender, string[] to, string[] cc, string[] bcc, MailDraft draft, CancellationToken ct);
 }
 
-internal sealed class ExternalMailbox(ExternalMailboxConfig config, Func<CancellationToken, Task<string>> authorize) : IExternalMailbox
+internal sealed record ExternalConnectionCheck(string? IncomingError, string? OutgoingError)
+{
+    public bool Connected => IncomingError == null && OutgoingError == null;
+    public string Details => $"收信：{IncomingError ?? "已连接"}\n发信：{OutgoingError ?? "已连接"}";
+}
+
+internal sealed class ExternalMailbox(ExternalMailboxConfig config, ExternalAuthorization authorization) : IExternalMailbox
 {
     private const uint MaximumMessageSize = 64 * 1024 * 1024;
     private const MessageSummaryItems ListFields = MessageSummaryItems.UniqueId | MessageSummaryItems.Envelope |
@@ -41,8 +51,8 @@ internal sealed class ExternalMailbox(ExternalMailboxConfig config, Func<Cancell
 
     private async Task AuthenticateAsync(IMailService client, CancellationToken ct)
     {
-        string credential = await authorize(ct);
-        if (config.UsesOAuth)
+        string credential = await authorization.GetAsync(ct);
+        if (authorization.UsesOAuth)
             await client.AuthenticateAsync(new SaslMechanismOAuth2(config.Email, credential), ct);
         else
             await client.AuthenticateAsync(config.Email, credential, ct);
@@ -50,7 +60,9 @@ internal sealed class ExternalMailbox(ExternalMailboxConfig config, Func<Cancell
 
     private async Task OpenImapAsync(ImapClient client, CancellationToken ct)
     {
-        await client.ConnectAsync(Server.ImapHost, 993, SecureSocketOptions.SslOnConnect, ct);
+        string host = Server.ImapHost;
+        client.ProxyClient = CreateProxyClient(host, 993);
+        await client.ConnectAsync(host, 993, SecureSocketOptions.SslOnConnect, ct);
         if (config.Provider == "netease" && client.Capabilities.Contains("ID"))
             await client.IdentifyAsync(new ImapImplementation
             {
@@ -62,17 +74,60 @@ internal sealed class ExternalMailbox(ExternalMailboxConfig config, Func<Cancell
     private async Task OpenSmtpAsync(SmtpClient client, CancellationToken ct)
     {
         var server = Server;
+        client.ProxyClient = CreateProxyClient(server.SmtpHost, server.SmtpPort);
         await client.ConnectAsync(server.SmtpHost, server.SmtpPort, server.SmtpSecurity, ct);
         await AuthenticateAsync(client, ct);
     }
 
-    public async Task VerifyAsync(CancellationToken ct)
+    internal static IProxyClient? CreateProxyClient(string host, int port, IWebProxy? systemProxy = null)
     {
-        using var imap = new ImapClient { Timeout = 15000 };
-        await OpenImapAsync(imap, ct);
-        await imap.Inbox.OpenAsync(FolderAccess.ReadOnly, ct);
-        using var smtp = new SmtpClient { Timeout = 15000 };
-        await OpenSmtpAsync(smtp, ct);
+        var endpoint = new UriBuilder(Uri.UriSchemeHttps, host, port).Uri;
+        var proxy = systemProxy ?? HttpClient.DefaultProxy;
+        if (proxy.IsBypassed(endpoint) || proxy.GetProxy(endpoint) is not { } address || address == endpoint)
+            return null;
+        return address.Scheme switch
+        {
+            "http" => new HttpProxyClient(address.IdnHost, address.Port),
+            "https" => new HttpsProxyClient(address.IdnHost, address.Port),
+            "socks5" => new Socks5Client(address.IdnHost, address.Port < 0 ? 1080 : address.Port),
+            _ => throw new MailApiException("当前系统代理不支持邮件连接。请使用 HTTP、HTTPS 或 SOCKS5 代理。", 503)
+        };
+    }
+
+    public async Task<ExternalConnectionCheck> VerifyAsync(CancellationToken ct)
+    {
+        var results = await Task.WhenAll(CheckAsync(incoming: true, ct), CheckAsync(incoming: false, ct));
+        return new ExternalConnectionCheck(results[0], results[1]);
+    }
+
+    private async Task<string?> CheckAsync(bool incoming, CancellationToken ct)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(18));
+        try
+        {
+            if (incoming)
+            {
+                using var imap = new ImapClient { Timeout = 15000 };
+                await OpenImapAsync(imap, timeout.Token);
+                await imap.Inbox.OpenAsync(FolderAccess.ReadOnly, timeout.Token);
+            }
+            else
+            {
+                using var smtp = new SmtpClient { Timeout = 15000 };
+                await OpenSmtpAsync(smtp, timeout.Token);
+            }
+            return null;
+        }
+        catch (Exception error) when (!ct.IsCancellationRequested && ExternalMailErrors.IsExpected(error))
+        {
+            if (config.Provider == "outlook" && incoming &&
+                error is (MailKit.Security.AuthenticationException or ServiceNotAuthenticatedException or CommandException))
+                return "请在 Outlook 网页设置中启用 IMAP，再检查当前账号的授权。";
+            return error is OperationCanceledException or TimeoutException or SocketException
+                ? "无法连接邮件服务器，请检查网络和 Windows 系统代理。"
+                : ExternalMailErrors.Describe(error);
+        }
     }
 
     private static async Task<IMailFolder?> FindSentAsync(ImapClient client, CancellationToken ct)
@@ -98,14 +153,16 @@ internal sealed class ExternalMailbox(ExternalMailboxConfig config, Func<Cancell
         using var client = new ImapClient { Timeout = 15000 };
         await OpenImapAsync(client, ct);
         bool sent = current == MailFolder.Sent;
+        bool starredOnly = current == MailFolder.Starred;
         var folder = sent ? await FindSentAsync(client, ct) : client.Inbox;
         if (folder == null) return new MailPage([], 0);
         await folder.OpenAsync(FolderAccess.ReadOnly, ct);
-        return await ListFolderPageAsync(folder, before, search, field, sent, client.Capabilities.Contains(ImapCapability.Partial), ct, unreadOnly);
+        return await ListFolderPageAsync(folder, before, search, field, sent,
+            client.Capabilities.Contains(ImapCapability.Partial), ct, unreadOnly, starredOnly);
     }
 
     private static async Task<MailPage> ListFolderPageAsync(IMailFolder folder, MailMessage? before, string search,
-        MailSearchField field, bool sent, bool supportsPartial, CancellationToken ct, bool unreadOnly = false)
+        MailSearchField field, bool sent, bool supportsPartial, CancellationToken ct, bool unreadOnly, bool starredOnly)
     {
         uint validity = folder.UidValidity;
         string path = folder.FullName;
@@ -115,7 +172,7 @@ internal sealed class ExternalMailbox(ExternalMailboxConfig config, Func<Cancell
         const int limit = MailApi.PageSize + 1;
         if (count == 0 || before?.EmailId == 1) return new MailPage([], before == null ? 0 : null, false);
 
-        if (!unreadOnly && before == null && search.Length == 0)
+        if (!unreadOnly && !starredOnly && before == null && search.Length == 0)
         {
             int start = Math.Max(0, count - limit);
             var recent = await folder.FetchAsync(start, count - 1, ListFields, ct);
@@ -131,6 +188,7 @@ internal sealed class ExternalMailbox(ExternalMailboxConfig config, Func<Cancell
             _ => SearchQuery.SubjectContains(search)
         };
         if (unreadOnly) query = query.And(SearchQuery.NotSeen);
+        if (starredOnly) query = query.And(SearchQuery.Flagged);
         if (before != null)
             query = query.And(SearchQuery.Uids(new UniqueIdRange(validity, 1, (uint)before.EmailId - 1)));
         IList<UniqueId>? ids = null;
@@ -152,7 +210,7 @@ internal sealed class ExternalMailbox(ExternalMailboxConfig config, Func<Cancell
         }
         var page = ids.Where(id => before == null || id.Id < before.EmailId)
             .OrderByDescending(id => id.Id).Take(limit).ToArray();
-        int? total = before == null ? matched : !unreadOnly && search.Length == 0 ? count : null;
+        int? total = before == null ? matched : !unreadOnly && !starredOnly && search.Length == 0 ? count : null;
         if (page.Length == 0) return MaterializePage([], total, false);
         var summaries = await folder.FetchAsync(page, ListFields, ct);
         return MaterializePage(summaries.Where(row => page.Contains(row.UniqueId)), total,
@@ -173,7 +231,8 @@ internal sealed class ExternalMailbox(ExternalMailboxConfig config, Func<Cancell
                     ExternalMessageId = envelope?.MessageId, Subject = envelope?.Subject, Name = sender?.Name,
                     SendEmail = sender?.Address, ToEmail = envelope?.To?.ToString(),
                     CreateTime = (sent ? envelope?.Date ?? row.InternalDate : row.InternalDate ?? envelope?.Date)?.UtcDateTime.ToString("O"),
-                    Unread = row.Flags?.HasFlag(MessageFlags.Seen) == true ? 1 : 0, Type = sent ? 1 : 0
+                    Unread = row.Flags?.HasFlag(MessageFlags.Seen) == true ? 1 : 0, Type = sent ? 1 : 0,
+                    IsStar = row.Flags?.HasFlag(MessageFlags.Flagged) == true ? 1 : 0
                 };
             }).ToArray();
             return new MailPage(rows, fullCount, moreAvailable && rows.Length > 0);
@@ -190,6 +249,7 @@ internal sealed class ExternalMailbox(ExternalMailboxConfig config, Func<Cancell
             ExternalMessageId = message.MessageId ?? summary.ExternalMessageId, Subject = summary.Subject,
             Name = summary.Name, SendEmail = summary.SendEmail, ReplyToEmail = message.ReplyTo.Mailboxes.FirstOrDefault()?.Address,
             ToEmail = summary.ToEmail, CreateTime = summary.CreateTime, Unread = summary.Unread, Type = summary.Type,
+            IsStar = summary.IsStar,
             Text = message.TextBody, Content = message.HtmlBody, AttList = DescribeAttachments(message, summary)
         };
     }
@@ -232,7 +292,13 @@ internal sealed class ExternalMailbox(ExternalMailboxConfig config, Func<Cancell
 
     public Task MarkReadAsync(MailMessage summary, CancellationToken ct) => MarkReadBatchAsync([summary], ct);
 
-    public async Task MarkReadBatchAsync(IReadOnlyList<MailMessage> messages, CancellationToken ct)
+    public Task MarkReadBatchAsync(IReadOnlyList<MailMessage> messages, CancellationToken ct) =>
+        SetFlagAsync(messages, MessageFlags.Seen, enabled: true, ct);
+
+    public Task SetStarAsync(MailMessage summary, bool starred, CancellationToken ct) =>
+        SetFlagAsync([summary], MessageFlags.Flagged, starred, ct);
+
+    private async Task SetFlagAsync(IReadOnlyList<MailMessage> messages, MessageFlags flag, bool enabled, CancellationToken ct)
     {
         if (messages.Count == 0) return;
         var first = messages[0];
@@ -242,7 +308,8 @@ internal sealed class ExternalMailbox(ExternalMailboxConfig config, Func<Cancell
         using var client = new ImapClient { Timeout = 15000 };
         var folder = await OpenFolderAsync(client, first.ExternalFolder, first.ExternalUidValidity, FolderAccess.ReadWrite, ct);
         var ids = messages.Select(message => new UniqueId(first.ExternalUidValidity, (uint)message.EmailId)).Distinct().ToArray();
-        await folder.AddFlagsAsync(ids, MessageFlags.Seen, true, ct);
+        if (enabled) await folder.AddFlagsAsync(ids, flag, true, ct);
+        else await folder.RemoveFlagsAsync(ids, flag, true, ct);
     }
 
     public async Task DownloadAsync(string key, Stream destination, CancellationToken ct, long? remaining = null)
@@ -358,7 +425,7 @@ internal sealed class ExternalMailbox(ExternalMailboxConfig config, Func<Cancell
 internal static class ExternalMailErrors
 {
     public static bool IsExpected(Exception error) => MailWindow.IsRequestError(error) ||
-        error is SocketException or MailKit.Security.AuthenticationException or CommandException or ProtocolException or
+        error is SocketException or TimeoutException or MailKit.Security.AuthenticationException or CommandException or ProtocolException or
         ServiceNotAuthenticatedException or ServiceNotConnectedException or SslHandshakeException or FolderNotFoundException or
         FolderNotOpenException or MessageNotFoundException or UnauthorizedAccessException or
         System.Security.Cryptography.CryptographicException or FormatException;
@@ -366,7 +433,7 @@ internal static class ExternalMailErrors
     public static string Describe(Exception error) => error switch
     {
         MailApiException apiError => apiError.Message,
-        MailKit.Security.AuthenticationException or ServiceNotAuthenticatedException => "邮箱服务商未接受授权。请检查邮箱设置并在管理邮箱中重新连接。",
+        MailKit.Security.AuthenticationException or ServiceNotAuthenticatedException => "邮箱服务商未接受授权。请检查邮箱设置，并从「添加外部邮箱」重新连接。",
         SslHandshakeException => "无法验证邮箱服务器的加密连接。请检查电脑时间和网络。",
         CommandException => "邮箱服务商拒绝了这次操作。请检查 IMAP 或 SMTP 是否已启用。",
         FolderNotFoundException or FolderNotOpenException or MessageNotFoundException => "邮件或文件夹已移动，请刷新列表。",

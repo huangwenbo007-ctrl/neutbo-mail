@@ -26,21 +26,39 @@ internal sealed class UnifiedInbox(MailApi api, IEnumerable<MailboxSource> mailb
         {
             ct.ThrowIfCancellationRequested();
             var empty = sources.Where(state => state.HasMore && state.Buffer.Count == 0).ToArray();
-            if (empty.Length != 0)
-            {
-                await Parallel.ForEachAsync(empty, new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = ct },
-                    async (source, token) => await FillAsync(source, token)).ConfigureAwait(false);
-            }
+            if (empty.Length != 0) await FillSourcesAsync(empty, ct).ConfigureAwait(false);
 
             var next = sources.Where(state => state.Buffer.Count != 0)
                 .MaxBy(state => state.Buffer.Peek().TimestampUtc);
             if (next == null) break;
             messages.Add(next.Buffer.Dequeue());
         }
-        bool hasMore = sources.Any(state => state.HasMore || state.Buffer.Count != 0);
-        return new(new MailPage(messages.ToArray(), HasMore: hasMore),
-            sources.Select(state => state.Error).OfType<MailboxLoadError>().ToArray());
+        return ToPage(messages.ToArray());
     }
+
+    public async Task<UnifiedInboxPage> RetryFailedAsync(CancellationToken ct)
+    {
+        var failed = sources.Where(state => state.Error != null).ToArray();
+        if (failed.Length == 0) return ToPage([]);
+
+        await FillSourcesAsync(failed, ct).ConfigureAwait(false);
+        var recovered = new List<MailMessage>();
+        foreach (var state in failed)
+        {
+            while (state.Buffer.TryDequeue(out var row)) recovered.Add(row);
+        }
+        return ToPage(recovered.OrderByDescending(row => row.TimestampUtc).ToArray());
+    }
+
+    private UnifiedInboxPage ToPage(MailMessage[] rows)
+    {
+        bool hasMore = sources.Any(state => state.HasMore || state.Buffer.Count != 0);
+        return new(new MailPage(rows, HasMore: hasMore), sources.Select(state => state.Error).OfType<MailboxLoadError>().ToArray());
+    }
+
+    private Task FillSourcesAsync(SourceState[] states, CancellationToken ct) =>
+        Parallel.ForEachAsync(states, new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = ct },
+            async (state, token) => await FillAsync(state, token).ConfigureAwait(false));
 
     private async Task FillAsync(SourceState state, CancellationToken ct)
     {
@@ -59,6 +77,7 @@ internal sealed class UnifiedInbox(MailApi api, IEnumerable<MailboxSource> mailb
             state.Fetched += rows.Length;
             state.HasMore = rows.Length != 0 && (page.HasMore ??
                 (page.Total is int total ? state.Fetched < total : page.List.Length == MailApi.PageSize));
+            state.Error = null;
 
             foreach (var row in rows.OrderByDescending(row => row.TimestampUtc).ThenByDescending(row => row.EmailId))
             {

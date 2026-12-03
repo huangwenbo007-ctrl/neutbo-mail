@@ -57,7 +57,7 @@ public sealed class DraftStore
     private readonly string root;
 
     public DraftStore(string? root = null) => this.root = root ??
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NeutboMail", "Drafts");
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), MailApi.LocalStorageFolder, "Drafts");
 
     public IReadOnlyList<MailDraft> List(MailAccount account, Action? unreadable = null)
     {

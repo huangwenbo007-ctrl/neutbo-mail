@@ -11,7 +11,7 @@
     <Style x:Key="FolderGlyph" TargetType="TextBlock">
       <Setter Property="FontFamily" Value="{StaticResource DesktopIcons}"/>
       <Setter Property="FontSize" Value="15"/>
-      <Setter Property="Width" Value="23"/>
+      <Setter Property="Width" Value="22"/>
       <Setter Property="VerticalAlignment" Value="Center"/>
     </Style>
     <Style x:Key="PaneSash" TargetType="GridSplitter">
@@ -23,13 +23,15 @@
         <Setter.Value>
           <ControlTemplate TargetType="GridSplitter">
             <Grid Background="Transparent">
-              <Border x:Name="Grip" Width="3" Height="28" Background="{StaticResource WindowEdge}" CornerRadius="2"
-                      HorizontalAlignment="Center" VerticalAlignment="Center"/>
+              <Border x:Name="Grip" Width="1" Background="{StaticResource Line}"
+                      HorizontalAlignment="Center" VerticalAlignment="Stretch"/>
             </Grid>
             <ControlTemplate.Triggers>
               <Trigger Property="ResizeDirection" Value="Rows">
-                <Setter TargetName="Grip" Property="Width" Value="28"/>
-                <Setter TargetName="Grip" Property="Height" Value="3"/>
+                <Setter TargetName="Grip" Property="Width" Value="Auto"/>
+                <Setter TargetName="Grip" Property="Height" Value="1"/>
+                <Setter TargetName="Grip" Property="HorizontalAlignment" Value="Stretch"/>
+                <Setter TargetName="Grip" Property="VerticalAlignment" Value="Center"/>
               </Trigger>
               <Trigger Property="IsMouseOver" Value="True">
                 <Setter TargetName="Grip" Property="Background" Value="{StaticResource Accent}"/>
@@ -42,19 +44,11 @@
         </Setter.Value>
       </Setter>
     </Style>
-    <Style x:Key="RoundedPane" TargetType="Border">
-      <Setter Property="Background" Value="{StaticResource Surface}"/>
-      <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
-      <Setter Property="BorderThickness" Value="1"/>
-      <Setter Property="CornerRadius" Value="{StaticResource PaneRadius}"/>
-    </Style>
     <Style x:Key="ReaderStateIcon" TargetType="Border">
-      <Setter Property="Width" Value="56"/>
-      <Setter Property="Height" Value="56"/>
+      <Setter Property="Width" Value="36"/>
+      <Setter Property="Height" Value="36"/>
       <Setter Property="HorizontalAlignment" Value="Center"/>
-      <Setter Property="Margin" Value="0,0,0,14"/>
-      <Setter Property="Background" Value="{StaticResource BrandWash}"/>
-      <Setter Property="CornerRadius" Value="{StaticResource PaneRadius}"/>
+      <Setter Property="Margin" Value="0,0,0,7"/>
     </Style>
     <Style x:Key="CommandDivider" TargetType="Border">
       <Setter Property="Width" Value="1"/>
@@ -65,14 +59,14 @@
     <Style x:Key="InboxFilterTab" TargetType="RadioButton">
       <Setter Property="Foreground" Value="{StaticResource Muted}"/>
       <Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="Padding" Value="13,5"/>
-      <Setter Property="Margin" Value="0,0,4,0"/>
+      <Setter Property="Padding" Value="10,4"/>
+      <Setter Property="Margin" Value="0,0,5,0"/>
       <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="RadioButton">
-            <Border x:Name="TabFace" Padding="{TemplateBinding Padding}" Background="{StaticResource Chrome}"
-                    CornerRadius="{StaticResource ControlRadius}" BorderBrush="Transparent" BorderThickness="1">
+            <Border x:Name="TabFace" Padding="{TemplateBinding Padding}" Background="Transparent"
+                    BorderBrush="Transparent" BorderThickness="0,0,0,2">
               <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
             </Border>
             <ControlTemplate.Triggers>
@@ -80,12 +74,13 @@
                 <Setter TargetName="TabFace" Property="Background" Value="{StaticResource Hover}"/>
               </Trigger>
               <Trigger Property="IsChecked" Value="True">
-                <Setter TargetName="TabFace" Property="Background" Value="{StaticResource Selected}"/>
+                <Setter TargetName="TabFace" Property="BorderBrush" Value="{StaticResource Accent}"/>
                 <Setter Property="Foreground" Value="{StaticResource Accent}"/>
                 <Setter Property="FontWeight" Value="SemiBold"/>
               </Trigger>
               <Trigger Property="IsKeyboardFocused" Value="True">
                 <Setter TargetName="TabFace" Property="BorderBrush" Value="{StaticResource Accent}"/>
+                <Setter TargetName="TabFace" Property="Background" Value="{StaticResource Hover}"/>
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -110,7 +105,7 @@
                 <Image Width="57" Height="57" Source="{StaticResource NeutboBird}" HorizontalAlignment="Left"/>
                 <TextBlock Text="Neutbo Mail" FontSize="27" FontWeight="SemiBold" Margin="0,13,0,0"
                            Foreground="{StaticResource OnAccent}"/>
-                <TextBlock Text="Windows 邮箱" Foreground="#C3D3F1" FontSize="13" Margin="0,4,0,0"/>
+                <TextBlock x:Name="LoginEdition" Text="Windows 邮箱" Foreground="#C3D3F1" FontSize="13" Margin="0,4,0,0"/>
               </StackPanel>
               <Viewbox Width="134" Height="87" HorizontalAlignment="Right" VerticalAlignment="Bottom" IsHitTestVisible="False">
                 <Canvas Width="140" Height="91">
@@ -143,23 +138,30 @@
             </TextBlock>
             <Button x:Name="LoginButton" Style="{StaticResource PrimaryButton}" Content="登录" HorizontalContentAlignment="Center"
                     HorizontalAlignment="Stretch" MinHeight="41" Margin="0,18,0,0" IsDefault="True" Click="SignIn_Click"/>
+            <Button x:Name="GoogleSignInButton" Style="{StaticResource CommandButton}" Content="使用 Google 登录"
+                    HorizontalContentAlignment="Center" HorizontalAlignment="Stretch" MinHeight="41" Margin="0,10,0,0"
+                    Click="GoogleSignIn_Click"/>
           </StackPanel>
         </Grid>
       </Grid>
     </Grid>
 
-    <Grid x:Name="MailboxView" Visibility="Collapsed" Background="{StaticResource Panel}">
+    <Grid x:Name="MailboxView" Visibility="Collapsed" Background="{StaticResource Surface}">
       <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-      <Grid.ColumnDefinitions><ColumnDefinition Width="205"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-      <Border Grid.ColumnSpan="2" Padding="14,10,14,12">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="198"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+      <Border Grid.ColumnSpan="2" Padding="10,7" Background="{StaticResource Surface}"
+              BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" AutomationProperties.Name="主命令栏">
         <Grid>
-          <Grid.ColumnDefinitions><ColumnDefinition Width="188"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-            <Image Width="26" Height="26" Source="{StaticResource NeutboBird}" Margin="0,0,9,0"/>
-            <TextBlock Text="Neutbo Mail" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center"/>
-          </StackPanel>
-          <DockPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,10,0">
-            <ComboBox x:Name="SearchFieldBox" DockPanel.Dock="Left" Width="94" Height="34" Padding="7,4"
+          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+          <Button x:Name="ComposeButton" Style="{StaticResource PrimaryButton}" ToolTip="写邮件（Ctrl+N）"
+                  AutomationProperties.Name="写邮件" Click="Compose_Click" MinWidth="104" MinHeight="34" Padding="12,4">
+            <StackPanel Orientation="Horizontal">
+              <TextBlock FontFamily="{StaticResource DesktopIcons}" Text="&#xE70F;" VerticalAlignment="Center" Margin="0,0,7,0"/>
+              <TextBlock Text="写邮件"/>
+            </StackPanel>
+          </Button>
+          <DockPanel Grid.Column="1" VerticalAlignment="Center" Margin="14,0,10,0" MaxWidth="680">
+            <ComboBox x:Name="SearchFieldBox" DockPanel.Dock="Left" Width="94" Height="32" Padding="7,4"
                       SelectedIndex="0" AutomationProperties.Name="搜索条件">
               <ComboBoxItem Content="主题"/>
               <ComboBoxItem Content="正文"/>
@@ -170,7 +172,7 @@
                     Click="ClearSearch_Click" Visibility="Collapsed"/>
             <Button DockPanel.Dock="Right" Content="搜索" Click="Search_Click" Margin="7,0,0,0"/>
             <Grid Margin="8,0,0,0">
-              <TextBox x:Name="SearchInput" Style="{StaticResource RoundedTextInput}" MinHeight="34"
+              <TextBox x:Name="SearchInput" Style="{StaticResource RoundedTextInput}" MinHeight="32"
                        AutomationProperties.Name="搜索邮件" ToolTip="搜索邮件（Ctrl+F）" Background="{StaticResource Surface}"
                        MaxLength="200" KeyDown="SearchInput_KeyDown" MinWidth="85" Padding="31,4,10,4"/>
               <TextBlock Text="&#xE721;" FontFamily="{StaticResource DesktopIcons}" VerticalAlignment="Center" Foreground="{StaticResource Muted}"
@@ -190,8 +192,14 @@
           </DockPanel>
           <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
             <Border Style="{StaticResource CommandDivider}"/>
-            <Button x:Name="RefreshButton" Style="{StaticResource CommandButton}" Content="刷新" Click="Refresh_Click" ToolTip="刷新（F5）"/>
-            <Button x:Name="ViewMenuButton" Style="{StaticResource CommandButton}" Content="视图"
+            <Button x:Name="RefreshButton" Style="{StaticResource CommandButton}" AutomationProperties.Name="刷新"
+                    Click="Refresh_Click" ToolTip="刷新（F5）">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock FontFamily="{StaticResource DesktopIcons}" Text="&#xE72C;" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                <TextBlock Text="刷新"/>
+              </StackPanel>
+            </Button>
+            <Button x:Name="ViewMenuButton" Style="{StaticResource CommandButton}"
                     AutomationProperties.Name="视图设置" Click="ViewMenu_Click">
               <Button.ContextMenu>
                 <ContextMenu>
@@ -201,15 +209,19 @@
                   <MenuItem x:Name="CompactListOption" Header="紧凑邮件列表" IsCheckable="True" Click="CompactList_Click"/>
                 </ContextMenu>
               </Button.ContextMenu>
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Text="视图"/>
+                <TextBlock FontFamily="{StaticResource DesktopIcons}" Text="&#xE70D;" FontSize="9" VerticalAlignment="Center" Margin="5,0,0,0"/>
+              </StackPanel>
             </Button>
           </StackPanel>
         </Grid>
       </Border>
 
-      <Border Grid.Row="1">
+      <Border Grid.Row="1" Background="{StaticResource Chrome}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0">
         <DockPanel>
-          <Border DockPanel.Dock="Bottom" Margin="12,8,12,0" Padding="10,10,10,5" Background="{StaticResource Chrome}"
-                  CornerRadius="{StaticResource ControlRadius}">
+          <Border DockPanel.Dock="Bottom" Margin="8,6,8,4" Padding="5,8,5,1"
+                  BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0">
             <StackPanel>
                 <TextBlock x:Name="MailboxName" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                 <TextBlock x:Name="MailboxAddress" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"
@@ -219,17 +231,9 @@
                         HorizontalAlignment="Left" Margin="0,4,0,0" Padding="0,4,8,4" Click="SignOut_Click"/>
             </StackPanel>
           </Border>
-          <StackPanel Margin="12,0,12,0">
-            <Button x:Name="ComposeButton" Style="{StaticResource PrimaryButton}" ToolTip="写邮件（Ctrl+N）"
-                    AutomationProperties.Name="写邮件" Click="Compose_Click" Margin="0,0,0,13"
-                    MinHeight="41" HorizontalContentAlignment="Left" Padding="14,7">
-              <StackPanel Orientation="Horizontal">
-                <TextBlock FontFamily="{StaticResource DesktopIcons}" Text="&#xE70F;" VerticalAlignment="Center" Margin="0,0,9,0"/>
-                <TextBlock Text="写邮件"/>
-              </StackPanel>
-            </Button>
+          <StackPanel Margin="8,10,8,0">
             <ComboBox x:Name="MailboxPicker" SelectionChanged="Mailbox_Changed" TextSearch.TextPath="Label"
-                      Height="31" Margin="0,0,0,3" Padding="6,4" AutomationProperties.Name="切换邮箱"
+                      Height="31" Margin="0,0,0,5" Padding="6,4" AutomationProperties.Name="切换邮箱"
                       ToolTip="{Binding SelectedItem.Label, RelativeSource={RelativeSource Self}}">
               <ComboBox.ItemTemplate>
                 <DataTemplate>
@@ -237,8 +241,28 @@
                 </DataTemplate>
               </ComboBox.ItemTemplate>
             </ComboBox>
-            <Button x:Name="ManageMailboxesButton" Style="{StaticResource CommandButton}" Content="管理邮箱"
-                    HorizontalContentAlignment="Left" Click="ManageMailboxes_Click" Margin="0,0,0,9"/>
+            <Button x:Name="AddExternalMailboxButton" MinHeight="34" Padding="9,4" FontSize="13"
+                    HorizontalAlignment="Left" HorizontalContentAlignment="Left" AutomationProperties.Name="添加外部邮箱"
+                    Click="AddExternalMailbox_Click" ToolTip="添加或管理 Gmail、Outlook.com、QQ 和 163 邮箱">
+              <Button.Style>
+                <Style TargetType="Button" BasedOn="{StaticResource ButtonBase}">
+                  <Setter Property="Background" Value="{StaticResource BrandWash}"/>
+                  <Setter Property="Foreground" Value="{StaticResource Accent}"/>
+                  <Setter Property="BorderBrush" Value="{StaticResource SelectionEdge}"/>
+                  <Style.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True">
+                      <Setter Property="Background" Value="{StaticResource Selected}"/>
+                      <Setter Property="BorderBrush" Value="{StaticResource Accent}"/>
+                    </Trigger>
+                  </Style.Triggers>
+                </Style>
+              </Button.Style>
+              <StackPanel Orientation="Horizontal">
+                <TextBlock FontFamily="{StaticResource DesktopIcons}" Text="&#xE710;" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                <TextBlock Text="添加外部邮箱"/>
+              </StackPanel>
+            </Button>
+            <Border Height="1" Margin="3,9,3,6" Background="{StaticResource Line}"/>
             <RadioButton x:Name="AllInboxesTab" Style="{StaticResource Folder}" GroupName="MailFolder"
                          Visibility="Collapsed" AutomationProperties.Name="所有收件箱"
                          ToolTip="查看本机已授权的邮箱（Ctrl+Shift+A）" Checked="Folder_Changed">
@@ -254,7 +278,7 @@
             </RadioButton>
             <RadioButton x:Name="StarTab" Style="{StaticResource Folder}" GroupName="MailFolder"
                          AutomationProperties.Name="星标邮件" Checked="Folder_Changed">
-              <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource FolderGlyph}" Text="&#xE734;"/><TextBlock Text="星标邮件"/></StackPanel>
+              <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource FolderGlyph}" Text="&#xE734;"/><TextBlock x:Name="StarTabLabel" Text="星标邮件"/></StackPanel>
             </RadioButton>
             <RadioButton x:Name="DraftTab" Style="{StaticResource Folder}" GroupName="MailFolder"
                          AutomationProperties.Name="草稿箱" ToolTip="草稿保存在当前 Windows 用户下" Checked="Folder_Changed">
@@ -264,9 +288,9 @@
         </DockPanel>
       </Border>
 
-      <DockPanel Grid.Row="1" Grid.Column="1" Margin="0,0,12,0">
+      <DockPanel Grid.Row="1" Grid.Column="1">
         <Border DockPanel.Dock="Top" Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}"
-                BorderThickness="1" CornerRadius="{StaticResource ControlRadius}" Padding="7,4" Margin="0,0,0,8"
+                BorderThickness="0,0,0,1" Padding="7,2"
                 AutomationProperties.Name="邮件操作">
           <StackPanel Orientation="Horizontal">
             <Button x:Name="OpenMessageButton" Style="{StaticResource CommandButton}" Content="新窗口打开" IsEnabled="False"
@@ -288,7 +312,7 @@
         <Grid x:Name="Workspace" LayoutUpdated="Workspace_LayoutUpdated">
           <Grid.ColumnDefinitions>
             <ColumnDefinition x:Name="MessageListColumn" Width="352"/>
-            <ColumnDefinition x:Name="SashColumn" Width="10"/>
+            <ColumnDefinition x:Name="SashColumn" Width="6"/>
             <ColumnDefinition x:Name="ReaderColumn" Width="*"/>
           </Grid.ColumnDefinitions>
           <Grid.RowDefinitions>
@@ -296,21 +320,21 @@
             <RowDefinition x:Name="SashRow" Height="0"/>
             <RowDefinition x:Name="ReaderRow" Height="0"/>
           </Grid.RowDefinitions>
-          <Border x:Name="MessageListPanel" Style="{StaticResource RoundedPane}">
+          <Border x:Name="MessageListPanel" Background="{StaticResource Surface}">
             <DockPanel>
-              <StackPanel DockPanel.Dock="Top" Margin="0,0,0,5">
-                <DockPanel Margin="17,13,16,8">
+              <StackPanel DockPanel.Dock="Top" Margin="0,0,0,3">
+                <DockPanel Margin="13,10,13,5">
                   <TextBlock x:Name="TotalLabel" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="8,0,0,0"
                              FontSize="12" Foreground="{StaticResource Muted}"/>
-                  <TextBlock x:Name="FolderTitle" Text="收件箱" FontSize="20" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                  <TextBlock x:Name="FolderTitle" Text="收件箱" FontSize="18" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                 </DockPanel>
-                <StackPanel x:Name="InboxFilter" Orientation="Horizontal" Margin="15,0,14,5">
+                <StackPanel x:Name="InboxFilter" Orientation="Horizontal" Margin="11,0,12,0">
                   <RadioButton x:Name="AllFilter" Style="{StaticResource InboxFilterTab}" GroupName="InboxViewFilter"
                                Content="全部" IsChecked="True" Checked="InboxFilter_Changed"/>
                   <RadioButton x:Name="UnreadFilter" Style="{StaticResource InboxFilterTab}" GroupName="InboxViewFilter"
                                Content="未读" Checked="InboxFilter_Changed" ToolTip="预览时保留未读状态"/>
                 </StackPanel>
-                <Border Height="1" Margin="16,3,16,0" Background="{StaticResource Line}"/>
+                <Border Height="1" Background="{StaticResource Line}"/>
               </StackPanel>
               <Button x:Name="MoreButton" DockPanel.Dock="Bottom" Style="{StaticResource CommandButton}" Content="加载更多"
                       Visibility="Collapsed" Click="LoadMore_Click" Margin="3"/>
@@ -336,17 +360,20 @@
                   </ListBox.ContextMenu>
                   <ListBox.ItemContainerStyle>
                     <Style TargetType="ListBoxItem">
-                      <Setter Property="Padding" Value="8,8"/>
-                      <Setter Property="Margin" Value="6,0,6,2"/>
+                      <Setter Property="Padding" Value="6,6"/>
+                      <Setter Property="Margin" Value="5,0,5,0"/>
                       <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
                       <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
                       <Setter Property="Template">
                         <Setter.Value>
                           <ControlTemplate TargetType="ListBoxItem">
-                            <Border x:Name="Row" Padding="{TemplateBinding Padding}" Background="Transparent"
-                                    CornerRadius="{StaticResource ControlRadius}" BorderBrush="Transparent" BorderThickness="1">
-                              <ContentPresenter HorizontalAlignment="Stretch"/>
-                            </Border>
+                            <Grid>
+                              <Border Height="1" Margin="30,0,1,0" VerticalAlignment="Bottom" Background="{StaticResource Line}"/>
+                              <Border x:Name="Row" Padding="{TemplateBinding Padding}" Background="Transparent"
+                                      CornerRadius="5" BorderBrush="Transparent" BorderThickness="1">
+                                <ContentPresenter HorizontalAlignment="Stretch"/>
+                              </Border>
+                            </Grid>
                             <ControlTemplate.Triggers>
                               <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Row" Property="Background" Value="{StaticResource Hover}"/></Trigger>
                               <Trigger Property="IsSelected" Value="True">
@@ -363,7 +390,7 @@
                       <Style.Triggers>
                         <DataTrigger Binding="{Binding IsUnread}" Value="True"><Setter Property="AutomationProperties.ItemStatus" Value="未读"/></DataTrigger>
                         <DataTrigger Binding="{Binding CompactMessageList, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
-                          <Setter Property="Padding" Value="8,4"/>
+                          <Setter Property="Padding" Value="6,4"/>
                         </DataTrigger>
                       </Style.Triggers>
                     </Style>
@@ -371,16 +398,11 @@
                   <ListBox.ItemTemplate>
                     <DataTemplate>
                       <Grid>
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="25"/><ColumnDefinition Width="37"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                         <CheckBox x:Name="MailRowSelection" Focusable="False" HorizontalAlignment="Left" VerticalAlignment="Center"
                                   IsChecked="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}, Mode=OneWay}"
                                   AutomationProperties.Name="选择邮件" ToolTip="选择邮件" Click="RowSelection_Click"/>
-                        <Border Grid.Column="1" x:Name="RowAvatar" Width="30" Height="30" CornerRadius="15"
-                                Background="{StaticResource Panel}" HorizontalAlignment="Left" VerticalAlignment="Center">
-                          <TextBlock Text="{Binding Initial}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource AvatarInk}"
-                                     HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <StackPanel Grid.Column="2">
+                        <StackPanel Grid.Column="1">
                           <DockPanel>
                             <TextBlock Text="{Binding DateLabel}" DockPanel.Dock="Right" Foreground="{StaticResource Muted}" Margin="8,0,0,0" FontSize="11"/>
                             <TextBlock x:Name="RowSender" Text="{Binding Correspondent}" FontSize="13" TextTrimming="CharacterEllipsis"/>
@@ -401,7 +423,6 @@
                       <DataTemplate.Triggers>
                         <DataTrigger Binding="{Binding IsUnread}" Value="True">
                           <Setter TargetName="UnreadMarker" Property="Visibility" Value="Visible"/>
-                          <Setter TargetName="RowAvatar" Property="Background" Value="{StaticResource BrandWash}"/>
                           <Setter TargetName="RowSender" Property="FontWeight" Value="SemiBold"/>
                           <Setter TargetName="RowSubject" Property="FontWeight" Value="SemiBold"/>
                         </DataTrigger>
@@ -411,8 +432,6 @@
                         <DataTrigger Binding="{Binding IsDraft}" Value="True"><Setter TargetName="MailRowSelection" Property="Visibility" Value="Hidden"/></DataTrigger>
                         <DataTrigger Binding="{Binding CompactMessageList, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
                           <Setter TargetName="RowPreview" Property="Visibility" Value="Collapsed"/>
-                          <Setter TargetName="RowAvatar" Property="Width" Value="25"/>
-                          <Setter TargetName="RowAvatar" Property="Height" Value="25"/>
                         </DataTrigger>
                       </DataTemplate.Triggers>
                     </DataTemplate>
@@ -429,7 +448,8 @@
                         AutomationProperties.Name="调整阅读窗格大小" ToolTip="拖动分隔线，或聚焦后用方向键调整"/>
           <Border x:Name="ReadingPanel" Grid.Column="2">
             <Border.Style>
-              <Style TargetType="Border" BasedOn="{StaticResource RoundedPane}">
+              <Style TargetType="Border">
+                <Setter Property="Background" Value="{StaticResource Surface}"/>
                 <Style.Triggers>
                   <DataTrigger Binding="{Binding Visibility, ElementName=Reader}" Value="Collapsed">
                     <Setter Property="Background" Value="{StaticResource Chrome}"/>
@@ -443,7 +463,7 @@
                   <TextBlock Text="&#xE715;" FontFamily="{StaticResource DesktopIcons}" FontSize="24" Foreground="{StaticResource Accent}"
                              HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Border>
-                <TextBlock Text="选择一封邮件" FontSize="18" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                <TextBlock Text="选择一封邮件" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center"/>
                 <TextBlock Text="双击可在独立窗口打开" Foreground="{StaticResource Muted}" Margin="0,5,0,0" HorizontalAlignment="Center"/>
               </StackPanel>
               <StackPanel x:Name="BatchSelection" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="18">
@@ -451,19 +471,18 @@
                   <TextBlock Text="&#xE8C3;" FontFamily="{StaticResource DesktopIcons}" FontSize="24" Foreground="{StaticResource Accent}"
                              HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Border>
-                <TextBlock x:Name="BatchSelectionText" FontSize="19" FontWeight="SemiBold" HorizontalAlignment="Center"
+                <TextBlock x:Name="BatchSelectionText" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center"
                            AutomationProperties.LiveSetting="Polite"/>
               </StackPanel>
               <Grid x:Name="Reader" Visibility="Collapsed" Margin="18,14,18,9" MaxWidth="920">
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                 <StackPanel>
-                  <TextBlock x:Name="Subject" FontSize="23" FontWeight="SemiBold" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
+                  <TextBlock x:Name="Subject" FontSize="21" FontWeight="SemiBold" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
                              MaxHeight="57" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
                   <Grid Margin="0,6,0,8">
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                    <Border x:Name="SenderCard" Grid.ColumnSpan="2" Padding="9,5" Background="{StaticResource Chrome}"
-                            CornerRadius="{StaticResource ControlRadius}">
+                    <Border x:Name="SenderCard" Grid.ColumnSpan="2" Padding="0,4">
                       <DockPanel>
                         <TextBlock x:Name="MessageDate" DockPanel.Dock="Right" Margin="8,0,0,0" Foreground="{StaticResource Muted}" FontSize="12"/>
                         <StackPanel>
@@ -503,11 +522,12 @@
           </Border>
         </Grid>
       </DockPanel>
-      <StatusBar Grid.Row="2" Grid.ColumnSpan="2" Background="Transparent" Padding="10,2,10,2" BorderThickness="0">
+      <StatusBar Grid.Row="2" Grid.ColumnSpan="2" Background="{StaticResource Chrome}" Padding="9,1"
+                 BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0">
         <StatusBarItem HorizontalContentAlignment="Stretch" Padding="0">
           <DockPanel MinHeight="22">
             <Button x:Name="RetryInboxButton" DockPanel.Dock="Right" Style="{StaticResource CommandButton}"
-                    Visibility="Collapsed" Click="Refresh_Click" FontSize="12" Padding="8,3" MinHeight="23" Margin="9,0,0,0"/>
+                    Visibility="Collapsed" Click="RetryInbox_Click" FontSize="12" Padding="8,3" MinHeight="23" Margin="9,0,0,0"/>
             <TextBlock x:Name="MailboxStatus" Text="就绪" Foreground="{StaticResource Muted}" TextWrapping="Wrap"
                        VerticalAlignment="Center" FontSize="12" AutomationProperties.LiveSetting="Polite"/>
           </DockPanel>

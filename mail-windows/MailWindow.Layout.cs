@@ -61,10 +61,10 @@ public partial class MailWindow
         MessageListColumn.MaxWidth = below ? double.PositiveInfinity : MailboxLayout.MaxListWidth;
         MessageListRow.MaxHeight = below ? MailboxLayout.MaxListHeight : double.PositiveInfinity;
         MessageListColumn.Width = below ? new GridLength(1, GridUnitType.Star) : new GridLength(layout.ListWidth);
-        SashColumn.Width = new GridLength(below ? 0 : 10);
+        SashColumn.Width = new GridLength(below ? 0 : 6);
         ReaderColumn.Width = below ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
         MessageListRow.Height = below ? new GridLength(layout.ListHeight) : new GridLength(1, GridUnitType.Star);
-        SashRow.Height = new GridLength(below ? 8 : 0);
+        SashRow.Height = new GridLength(below ? 6 : 0);
         ReaderRow.Height = below ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
         Grid.SetRow(ReadingPanel, below ? 2 : 0);
         Grid.SetColumn(ReadingPanel, below ? 0 : 2);
