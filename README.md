@@ -1,163 +1,32 @@
-<p align="center">
-    <img src="doc/demo/logo.png" width="80px" />
-    <h1 align="center">Cloud Mail</h1>
-    <p align="center"><strong>基于 Cloudflare 的一站式邮箱服务平台</strong></p>
-    <p align="center">
-        <a href="https://www.cloudflare.com/" target="_blank">
-            <img src="https://img.shields.io/badge/Cloudflare-F38020?labelColor=F38020&amp;color=F38020&amp;logo=cloudflare&amp;logoColor=white" alt="Cloudflare" />
-        </a>
-        <a href="https://github.com/maillab/cloud-mail/releases" target="_blank" >
-            <img src="https://img.shields.io/github/v/release/maillab/cloud-mail?logo=github&amp;logoColor=white" alt="releases" />
-        </a>
-        <a href="https://github.com/maillab/cloud-mail/tree/main?tab=MIT-1-ov-file" target="_blank" >
-            <img src="https://img.shields.io/badge/license-MIT-green" />
-        </a>  
-    </p>
-    <p align="center" >
-        <a href="https://skymail.ink">在线演示</a> · <a href="https://docs.skymail.ink">部署文档</a> ·
-        <a align="center"><a href="README-en.md">English</a> | 简体中文</a>
-    </p>
-    <p align="center">
-        <a href="https://trendshift.io/repositories/20459" target="_blank" >
-            <img src="https://trendshift.io/api/badge/repositories/20459" alt="trendshift" >
-        </a>
-        <a href="https://hellogithub.com/repository/1b1da1f9ae4c4175baa3d762b4e0ba41" target="_blank">
-            <img src="https://api.hellogithub.com/v1/widgets/recommend.svg?rid=1b1da1f9ae4c4175baa3d762b4e0ba41" alt="HelloGitHub" />
-        </a>
-    </p>
-</p>
+# Neutbo Mail
 
+[English](README-en.md)
 
-## 项目简介
+Neutbo Mail 是基于 Cloudflare 的自托管邮箱项目。你可以用自己的域名创建邮箱，通过网页、Windows 客户端或安卓客户端收发和整理邮件。
 
-只需要一个域名，就可以创建多个不同的邮箱，类似各大邮箱平台，本项目支持部署到 Cloudflare Workers ，降低服务器成本，搭建自己的邮箱服务
+**[打开 Neutbo Mail](https://mail.neutbo.com/)** · **[查看全部发布版本](https://github.com/huangwenbo007-ctrl/neutbo-mail/releases)**
 
-## 项目展示
+## 选择客户端
 
-| ![](/doc/demo/demo.jpg)  | ![](/doc/demo/demo1.jpg) |
-|--------------------------|--------------------------|
-| ![](/doc/demo/demo2.jpg) | ![](/doc/demo/demo3.jpg) |
+| 平台 | 使用入口 | 功能与版本 |
+| --- | --- | --- |
+| 网页 | [登录邮箱](https://mail.neutbo.com/login) | 收发邮件、整理邮件和管理附件 |
+| Windows | [0.8.2 正式版](https://github.com/huangwenbo007-ctrl/neutbo-mail/releases/tag/v0.8.2) · [0.8.5 预览版](https://github.com/huangwenbo007-ctrl/neutbo-mail/releases/tag/v0.8.5-preview) | 使用 WPF 构建的桌面客户端，支持账号切换和统一收件箱 |
+| Android | [0.2.0 正式版](https://github.com/huangwenbo007-ctrl/neutbo-mail/releases/tag/android-v0.2.0) | 适用于 Android 7.0 及以上的 ARM64 手机，支持统一收件箱、多选整理邮件和收发附件 |
 
+安卓端可从右上角的「外部邮箱」添加 Gmail、Outlook.com、QQ 或 163 邮箱。各服务的授权方式及验证状态见 [安卓发布说明](https://github.com/huangwenbo007-ctrl/neutbo-mail/releases/tag/android-v0.2.0)。Neutbo Mail 的 Google 登录用于登录 Neutbo Mail 账号，Gmail 收发通过「外部邮箱」单独配置。
 
-## 推荐项目
+## 源码与部署
 
-<table>
-  <tr>
-    <td valign="middle">
-      <a href="https://github.com/pixtalelab/pixtale">
-        <img width="30" src="https://img.022335.xyz/logo.png" alt="Pixtale" align="middle">
-      </a>
-    </td>
-    <td valign="middle">
-      <a href="https://github.com/pixtalelab/pixtale">Pixtale</a>
-    </td>
-    <td valign="middle">
-      一个自托管云存储相册应用
-    </td>
-  </tr>
-</table>
+| 目录 | 用途 |
+| --- | --- |
+| [mail-vue](mail-vue) | Vue 网页客户端 |
+| [mail-worker](mail-worker) | Hono API 和 Cloudflare Worker |
+| [mail-windows](mail-windows) | Windows WPF 客户端 |
+| [mail-android](https://github.com/huangwenbo007-ctrl/neutbo-mail/tree/android-v0.2.0/mail-android) | 安卓 0.2.0 对应的 Flutter 源码和构建说明 |
 
-## 功能介绍
+自托管时，先配置域名、Cloudflare 的收信路由、数据库和附件存储，再按照 [Worker 配置](mail-worker/wrangler.toml) 配置资源绑定及发信服务。注册邮件验证码的配置见 [外部邮箱验证说明](docs/email-verification.md)。部分安卓功能依赖新版 Worker 接口，部署前请根据 [安卓构建说明](https://github.com/huangwenbo007-ctrl/neutbo-mail/tree/android-v0.2.0/mail-android) 检查配套服务。
 
-- **💰 低成本使用**： 可部署到 Cloudflare Workers 降低服务器成本
+## 许可证与致谢
 
-- **💻 响应式设计**：响应式布局自动适配PC和大部分手机端浏览器
-
-- **📧 邮件发送**：集成 Cloudflare Email 和 Resend 发送邮件，支持群发
-
-- **🛡️ 管理员功能**：可以对用户，邮件进行管理，RABC权限控制对功能及使用资源限制
-
-- **📦 附件收发**：支持收发附件，使用R2对象存储保存和下载文件
-
-- **🔔 邮件推送**：接收邮件后可以转发到TG机器人或其他服务商邮箱
-
-- **📡 开放API**：支持使用API批量生成用户，多条件查询邮件 
-
-- **🔢 验证码识别**：使用Workers AI，自动识别邮件验证码 
-
-- **📈 数据可视化**：使用ECharts对系统数据详情，用户邮件增长可视化显示
-
-- **🎨 个性化设置**：可以自定义网站标题，登录背景，透明度
-
-- **🤖 人机验证**：集成Turnstile人机验证，防止人机批量注册
-
-- **📜 更多功能**：正在开发中...
-
-
-
-## 技术栈
-
-- **平台**：[Cloudflare Workers](https://developers.cloudflare.com/workers/)
-
-- **Web框架**：[Hono](https://hono.dev/)
-
-- **ORM：**[Drizzle](https://orm.drizzle.team/)
-
-- **前端框架**：[Vue3](https://vuejs.org/) 
-
-- **UI框架**：[Element Plus](https://element-plus.org/) 
-
-- **邮件发送：** [Cloudflare Email](https://developers.cloudflare.com/email-service/) / [Resend](https://resend.com/)
-
-- **缓存**：[Cloudflare KV](https://developers.cloudflare.com/kv/)
-
-- **数据库**：[Cloudflare D1](https://developers.cloudflare.com/d1/)
-
-- **文件存储**：[Cloudflare R2](https://developers.cloudflare.com/r2/)
-
-## 目录结构
-
-```
-cloud-mail
-├── mail-worker                    # worker后端项目
-│   ├── src
-│   │   ├── api                    # api接口层
-│   │   ├── const                  # 项目常量
-│   │   ├── dao                    # 数据访问层
-│   │   ├── email                  # 邮件处理接收
-│   │   ├── entity                 # 数据库实体
-│   │   ├── error                  # 自定义异常
-│   │   ├── hono                   # web框架配置、拦截器、全局异常等
-│   │   ├── i18n                   # 语言国际化
-│   │   ├── init                   # 数据库缓存初始化
-│   │   ├── model                  # 响应体数据封装
-│   │   ├── security               # 身份权限认证
-│   │   ├── service                # 业务服务层
-│   │   ├── template               # 消息模板
-│   │   ├── utils                  # 工具类
-│   │   └── index.js               # 入口文件
-│   ├── pageckge.json              # 项目依赖
-│   └── wrangler.toml              # 项目配置
-│
-├── mail-vue                       # vue前端项目
-│   ├── src
-│   │   ├── axios                  # axios配置
-│   │   ├── components             # 自定义组件
-│   │   ├── echarts                # echarts组件导入
-│   │   ├── i18n                   # 语言国际化
-│   │   ├── init                   # 入站初始化
-│   │   ├── layout                 # 主体布局组件
-│   │   ├── perm                   # 权限认证
-│   │   ├── request                # api接口
-│   │   ├── router                 # 路由配置
-│   │   ├── store                  # 全局状态管理
-│   │   ├── utils                  # 工具类
-│   │   ├── views                  # 页面组件
-│   │   ├── app.vue                # 入口组件
-│   │   ├── main.js                # 入口js
-│   │   └── style.css              # 全局css
-│   ├── package.json               # 项目依赖
-└── └── env.release                # 项目配置
-```
-
-## 许可证
-
-本项目采用 [MIT](LICENSE) 许可证	
-
-
-## 交流
-
-[Telegram](https://t.me/cloud_mail_tg)
-
-
-
+本项目采用 [MIT 许可证](LICENSE)，基于 [Cloud Mail](https://github.com/maillab/cloud-mail) 开发。
