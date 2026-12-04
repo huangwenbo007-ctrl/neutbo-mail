@@ -9,10 +9,14 @@ import analysisService from './service/analysis-service';
 import registrationEmailService from './service/registration-email-service';
 import { clearPasswordLoginRate } from './service/password-login-rate';
 import { DESKTOP_GOOGLE_STATE_PREFIX } from './api/desktop-login-api';
+import { androidDownloadPath, serveAndroidDownload } from './downloads/android.mjs';
 export default {
 	 async fetch(req, env, ctx) {
 
 		const url = new URL(req.url)
+		if (url.pathname === androidDownloadPath) {
+			return serveAndroidDownload(req);
+		}
 
 		if (req.method === 'GET' && url.pathname === '/login' &&
 			url.searchParams.get('state')?.startsWith(DESKTOP_GOOGLE_STATE_PREFIX)) {
