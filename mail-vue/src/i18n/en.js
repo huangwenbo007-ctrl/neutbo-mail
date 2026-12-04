@@ -3,7 +3,7 @@ const en = {
     mailWelcomeLabel: 'YOUR PERSONAL MAILBOX',
     mailWelcomeTitle: 'A little more room for connection.',
     mailWelcomeDescription: 'Receive, organize and send your important messages in one clear space.',
-    mailSignInTitle: 'Welcome back',
+    mailSignInTitle: 'Sign in to your mailbox',
     mailRegisterTitle: 'Create your mailbox',
     externalEmailHint: 'Existing email (e.g. Gmail)',
     compose: 'Compose',
