@@ -1,7 +1,7 @@
 <template>
   <el-scrollbar class="scroll">
     <div>
-      <div class="title" :class="{ 'title-display': titleUsesDisplayFont }">
+      <div class="title">
         <img class="logo" :src="logoUrl" alt="" />
         <div>{{settingStore.settings.title}}</div>
       </div>
@@ -20,15 +20,15 @@
           <Icon icon="cil:send" width="20" height="20" />
           <span class="menu-name" style="margin-left: 16px">{{$t('sent')}}</span>
         </el-menu-item>
-        <el-menu-item @click="router.push({name: 'draft'})" index="draft" v-perm="'email:send'"
-                      :class="route.meta.name === 'draft' ? 'choose-item' : ''">
-          <Icon icon="ep:document" width="19" height="19" />
-          <span class="menu-name" style="margin-left: 17px">{{$t('drafts')}}</span>
-        </el-menu-item>
         <el-menu-item @click="router.push({name: 'star'})" index="star"
                       :class="route.meta.name === 'star' ? 'choose-item' : ''">
           <Icon icon="solar:star-line-duotone" width="20" height="20" />
           <span class="menu-name" style="margin-left: 16px">{{$t('starred')}}</span>
+        </el-menu-item>
+        <el-menu-item @click="router.push({name: 'draft'})" index="draft" v-perm="'email:send'"
+                      :class="route.meta.name === 'draft' ? 'choose-item' : ''">
+          <Icon icon="ep:document" width="20" height="20" />
+          <span class="menu-name" style="margin-left: 16px">{{$t('drafts')}}</span>
         </el-menu-item>
         <el-menu-item @click="router.push({name: 'setting'})" index="setting"
                       :class="route.meta.name === 'setting' ? 'choose-item' : ''">
@@ -75,7 +75,6 @@
 
 <script setup>
 import router from "@/router/index.js";
-import {computed} from "vue";
 import { useRoute } from "vue-router";
 import {Icon} from "@iconify/vue";
 import {useSettingStore} from "@/store/setting.js";
@@ -85,7 +84,6 @@ const settingStore = useSettingStore();
 const uiStore = useUiStore();
 const route = useRoute();
 const logoUrl = `${import.meta.env.BASE_URL}neutbo-bird-v1.svg`
-const titleUsesDisplayFont = computed(() => !/\p{Script=Han}/u.test(settingStore.settings.title || ''))
 
 function openCompose() {
   uiStore.writerRef.open()
@@ -142,12 +140,6 @@ function openCompose() {
 
 }
 
-.title.title-display {
-  font-family: "BAHAMASB", Inter, "Helvetica Neue", Helvetica, sans-serif;
-  font-size: 22px;
-  font-weight: normal;
-}
-
 .compose-bar {
   display: flex;
   align-items: center;
@@ -160,9 +152,9 @@ function openCompose() {
   margin-bottom: 15px;
   border: 0;
   padding: 0 18px;
-  border-radius: 14px;
-  background: var(--mail-sidebar-active);
-  color: var(--mail-sidebar-active-text);
+  border-radius: var(--mail-control-radius);
+  background: var(--mail-action-fill);
+  color: var(--mail-on-action);
   font-family: inherit;
   font-size: 14px;
   font-weight: 600;
@@ -170,8 +162,7 @@ function openCompose() {
   cursor: pointer;
 
   &:hover {
-    filter: brightness(.97);
-    box-shadow: 0 3px 10px rgba(35, 75, 125, .12);
+    background: var(--mail-action-hover);
   }
 
   @media (max-width: 767px) {
@@ -190,7 +181,7 @@ function openCompose() {
 
 .el-menu-item {
   margin: 3px 12px !important;
-  border-radius: 10px;
+  border-radius: var(--mail-control-radius);
   height: 40px;
   padding: 10px 14px !important;
   color: var(--mail-sidebar-text) !important;

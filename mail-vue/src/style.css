@@ -55,8 +55,9 @@ button, input, select, textarea {
     background: none;
 }
 
-*:focus {
-    outline: none;
+:is(button, a, input, select, textarea, [tabindex]):focus-visible {
+    outline: 2px solid var(--mail-accent);
+    outline-offset: 2px;
 }
 
 .el-message {
@@ -106,21 +107,30 @@ button, input, select, textarea {
 }
 
 :root {
-    --mail-shell: #f3f6fc;
-    --mail-sidebar: #f3f6fc;
-    --mail-sidebar-text: #394a62;
-    --mail-sidebar-hover: #e6edf7;
-    --mail-sidebar-active: #d9e8ff;
-    --mail-sidebar-active-text: #174d9e;
-    --mail-card-border: #e4eaf2;
-    --mail-account-active: #eaf2ff;
-    --mail-accent: #1f68d5;
-    --el-color-primary: #1890ff;
-    --el-color-primary-dark-2: #1064c0;
-    --el-color-primary-light-3: #4dabff;
-    --el-color-primary-light-5: #69c0ff;
-    --el-color-primary-light-7: #91d5ff;
-    --el-color-primary-light-9: #e6f7ff;
+    --mail-shell: #f5f8fd;
+    --mail-sidebar: #edf2f9;
+    --mail-sidebar-text: #182339;
+    --mail-sidebar-hover: #ebf2fc;
+    --mail-sidebar-active: #e3edff;
+    --mail-sidebar-active-text: #19325b;
+    --mail-card-border: #dce4f0;
+    --mail-account-active: var(--mail-sidebar-active);
+    --mail-accent: #254fa9;
+    --mail-action-fill: #254fa9;
+    --mail-action-hover: #1e4395;
+    --mail-on-action: #fff;
+    --mail-brand-panel: #19325b;
+    --mail-control-radius: 10px;
+    --mail-pane-radius: 16px;
+    --el-color-primary: var(--mail-accent);
+    --el-color-primary-dark-2: #193a82;
+    --el-color-primary-light-3: #5575b9;
+    --el-color-primary-light-5: #829bd0;
+    --el-color-primary-light-7: #b6c8eb;
+    --el-color-primary-light-8: #d1dff6;
+    --el-color-primary-light-9: #e3edff;
+    --el-text-color-primary: #182339;
+    --el-text-color-secondary: #52617a;
 
     --extra-light-fill: #FAFCFF;
     --settings-page-background: #fafbfc;
@@ -142,8 +152,8 @@ button, input, select, textarea {
     --email-hover-background: #F2F6FC;
     --email-right-click-background: #FDF6EC;
     --login-border: none;
-    --form-desc-color: #71717a;
-    --login-switch-color: #006be6;
+    --form-desc-color: var(--el-text-color-secondary);
+    --login-switch-color: var(--mail-accent);
     --scrollbar-track-color: #A8ABB2;
     --base-border-color: #DCDFE6;
     --secondary-text-color: #909399;
@@ -155,16 +165,24 @@ button, input, select, textarea {
     --vt-easing: ease-out;
 }
 
-.dark {
-    --mail-shell: #171c25;
-    --mail-sidebar: #171c25;
-    --mail-sidebar-text: #c8d4e4;
-    --mail-sidebar-hover: #293342;
+:root.dark {
+    --el-bg-color: #1c2739;
+    --el-bg-color-page: #141c2a;
+    --el-bg-color-overlay: #26364e;
+    --el-text-color-primary: #edf2ff;
+    --el-text-color-secondary: #c3cee3;
+    --mail-shell: #141c2a;
+    --mail-sidebar: #1c2739;
+    --mail-sidebar-text: #edf2ff;
+    --mail-sidebar-hover: #26364e;
     --mail-sidebar-active: #304663;
-    --mail-sidebar-active-text: #deebff;
-    --mail-card-border: #343e4b;
-    --mail-account-active: #263a55;
-    --mail-accent: #91baff;
+    --mail-sidebar-active-text: #e5eeff;
+    --mail-card-border: #40516c;
+    --mail-account-active: #304663;
+    --mail-accent: #b4c9ff;
+    --mail-action-fill: #b4c9ff;
+    --mail-action-hover: #c7d7ff;
+    --mail-on-action: #152d59;
     --extra-light-fill: #191919;
     --settings-page-background: var(--extra-light-fill);
     --light-ill: #262727;

@@ -1,34 +1,18 @@
 <template>
   <div id="login-box" :style=" background ? 'background: var(--el-bg-color)' : ''" v-loading="oauthLoading" element-loading-text="登录中...">
-    <div id="background-wrap" v-if="!settingStore.settings.background">
-      <div class="x1 cloud"></div>
-      <div class="x2 cloud"></div>
-      <div class="x3 cloud"></div>
-      <div class="x4 cloud"></div>
-      <div class="x5 cloud"></div>
-    </div>
-    <div v-else :style="background"></div>
-    <div class="login-intro" aria-hidden="true">
-      <div class="intro-brand">
+    <div v-if="background" class="login-background" :style="background" aria-hidden="true"></div>
+    <main class="login-card">
+      <div class="login-brand">
         <img :src="brandLogo" alt="" />
         <span>{{ settingStore.settings.title }}</span>
       </div>
-      <div class="intro-copy">
-        <span class="intro-eyebrow">{{ $t('mailWelcomeLabel') }}</span>
-        <h1>{{ $t('mailWelcomeTitle') }}</h1>
-        <p>{{ $t('mailWelcomeDescription') }}</p>
-      </div>
-      <div class="intro-decoration"><Icon icon="solar:letter-linear" width="110" height="110" /></div>
-    </div>
-    <div class="form-wrapper">
       <div class="container">
-        <div class="form-brand"><img :src="brandLogo" alt="" /><span>{{ settingStore.settings.title }}</span></div>
-        <span class="form-title">{{ show === 'login' ? $t('mailSignInTitle') : $t('mailRegisterTitle') }}</span>
-        <span class="form-desc" v-if="show === 'login'">{{ $t('loginTitle') }}</span>
-        <span class="form-desc" v-else>{{ $t('regTitle') }}</span>
+        <h1 class="form-title">{{ show === 'login' ? $t('mailSignInTitle') : $t('mailRegisterTitle') }}</h1>
+        <p class="form-desc" v-if="show !== 'login'">{{ $t('regTitle') }}</p>
         <div v-show="show === 'login'">
-          <el-input :class="!hideLoginDomain ? 'email-input' : ''" v-model="form.email"
-                    type="text" :placeholder="$t('emailAccount')" autocomplete="off" @keyup.enter="submit">
+          <label class="field-label" for="neutbo-login-email">{{ $t('emailAccount') }}</label>
+          <el-input :class="!hideLoginDomain ? 'email-input' : ''" id="neutbo-login-email" v-model="form.email"
+                    type="text" inputmode="email" autocomplete="username" @keyup.enter="submit">
             <template #append v-if="!hideLoginDomain">
               <div @click.stop="openSelect">
                 <el-select
@@ -52,7 +36,8 @@
               </div>
             </template>
           </el-input>
-          <el-input v-model="form.password" :placeholder="$t('password')" type="password" autocomplete="off" @keyup.enter="submit">
+          <label class="field-label" for="neutbo-login-password">{{ $t('password') }}</label>
+          <el-input id="neutbo-login-password" v-model="form.password" type="password" autocomplete="current-password" @keyup.enter="submit">
           </el-input>
           <div v-if="loginTurnstileShown" ref="loginTurnstileContainer"></div>
           <el-button class="btn" type="primary" @click="submit" :loading="loginLoading"
@@ -123,9 +108,9 @@
           </el-button>
         </div>
         <template v-if="settingStore.settings.register === 0">
-          <div class="switch" @click="show = 'register'" v-if="show === 'login'">{{ $t('noAccount') }}
-            <span>{{ $t('regSwitch') }}</span></div>
-          <div class="switch" @click="show = 'login'" v-else>{{ $t('hasAccount') }} <span>{{ $t('loginSwitch') }}</span>
+          <div class="switch" v-if="show === 'login'">{{ $t('noAccount') }}
+            <button type="button" @click="show = 'register'">{{ $t('regSwitch') }}</button></div>
+          <div class="switch" v-else>{{ $t('hasAccount') }} <button type="button" @click="show = 'login'">{{ $t('loginSwitch') }}</button>
           </div>
         </template>
         <div class="public-info-links">
@@ -133,7 +118,7 @@
           <a href="/privacy">隐私政策</a>
         </div>
       </div>
-    </div>
+    </main>
     <el-dialog class="neutbo-bind-dialog" v-model="showBindForm" title="注册邮箱" align-center @closed="resetBindTurnstile">
       <template #header="{ titleId, titleClass }">
         <div class="neutbo-dialog-brand"><img :src="brandLogo" alt="" /><span>Neutbo Mail</span></div>
@@ -347,8 +332,8 @@ window.loadBefore = (e) => {
 }
 
 const loginOpacity = computed(() => {
-  const opacity = settingStore.settings.loginOpacity
-  return uiStore.dark ? `rgba(0, 0, 0, ${opacity})` : `rgba(255, 255, 255, ${opacity})`
+  const opacity = settingStore.settings.background ? settingStore.settings.loginOpacity ?? 1 : 1
+  return `color-mix(in srgb, var(--el-bg-color) ${Math.min(100, Math.max(0, Number(opacity) * 100))}%, transparent)`
 })
 
 const hideLoginDomain = computed(() => settingStore.settings.loginDomain === 1)
@@ -863,285 +848,95 @@ html.dark .neutbo-verified-email strong { color: #e5efff; }
 </style>
 
 <style lang="scss" scoped>
-.public-info-links { display: flex; justify-content: center; gap: 20px; margin-top: 24px; font-size: 13px; }
-.public-info-links a { color: #6b7b90; text-decoration: none; }
-.public-info-links a:hover { color: #2469c5; }
-
-.form-wrapper {
-  position: fixed;
-  right: 0;
-  height: 100%;
-  z-index: 10;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  @media (max-width: 767px) {
-    width: 100%;
-  }
-}
-
-.container {
-  background: v-bind(loginOpacity);
-  padding-left: 40px;
-  padding-right: 40px;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  width: 450px;
-  height: 100%;
-  border-left: 1px solid var(--login-border);
-  box-shadow: var(--el-box-shadow-light);
-  @media (max-width: 1024px) {
-    padding: 20px 18px;
-    width: 384px;
-    margin-left: 18px;
-  }
-  @media (max-width: 767px) {
-    border: 1px solid var(--login-border);
-    padding: 20px 18px;
-    border-radius: 6px;
-    height: fit-content;
-    width: 100%;
-    margin-right: 18px;
-    margin-left: 18px;
-  }
-
-  .btn {
-    height: 36px;
-    width: 100%;
-    border-radius: 6px;
-  }
-
-  .form-desc {
-    margin-top: 5px;
-    margin-bottom: 18px;
-    color: var(--form-desc-color);
-  }
-
-  .form-title {
-    font-weight: bold;
-    font-size: 22px !important;
-  }
-
-  .switch {
-    margin-top: 20px;
-    text-align: center;
-
-    span {
-      color: var(--login-switch-color);
-      cursor: pointer;
-    }
-  }
-
-  :deep(.el-input__wrapper) {
-    border-radius: 6px;
-    background: var(--el-bg-color);
-  }
-
-  .email-input :deep(.el-input__wrapper) {
-    border-radius: 6px 0 0 6px;
-    background: var(--el-bg-color);
-  }
-
-  .el-input {
-    height: 38px;
-    width: 100%;
-    margin-bottom: 18px;
-
-    :deep(.el-input__inner) {
-      height: 36px;
-    }
-  }
-}
-
-:deep(.el-select-dropdown__item) {
-  padding: 0 10px;
-}
-
-.bind-container {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 15px;
-}
-
-.setting-icon {
-  position: relative;
-  top: 6px;
-}
-
-:deep(.el-input-group__append) {
-  padding: 0 !important;
-  padding-left: 8px !important;
-  padding-right: 4px !important;
-  background: var(--el-bg-color);
-  border-radius: 0 8px 8px 0;
-}
-
-:deep(.el-button+.el-button) {
-  margin: 0;
-}
-
-.register-turnstile {
-  margin-bottom: 18px;
-}
-
-.select {
-  position: absolute;
-  right: 30px;
-  width: 100px;
-  opacity: 0;
-  pointer-events: none;
-  visibility: hidden;
-}
-
-.custom-style {
-  margin-bottom: 10px;
-}
-
-.custom-style .el-segmented {
-  --el-border-radius-base: 6px;
-  width: 180px;
-}
-
-
-#login-box {
-  background: linear-gradient(to bottom, #2980b9, #6dd5fa, #fff);
-  font: 100% Arial, sans-serif;
-  height: 100%;
-  margin: 0;
-  padding: 0;
-  overflow-x: hidden;
-  display: grid;
-  grid-template-columns: 1fr;
-}
-
-
-#background-wrap {
-  height: 100%;
-  z-index: 0;
-}
-
-@keyframes animateCloud {
-  0% {
-    margin-left: -500px;
-  }
-
-  100% {
-    margin-left: 100%;
-  }
-}
-
-.x1 {
-  animation: animateCloud 30s linear infinite;
-  transform: scale(0.65);
-}
-
-.x2 {
-  animation: animateCloud 15s linear infinite;
-  transform: scale(0.3);
-}
-
-.x3 {
-  animation: animateCloud 25s linear infinite;
-  transform: scale(0.5);
-}
-
-.x4 {
-  animation: animateCloud 13s linear infinite;
-  transform: scale(0.4);
-}
-
-.x5 {
-  animation: animateCloud 20s linear infinite;
-  transform: scale(0.55);
-}
-
-.cloud {
-  background: linear-gradient(to bottom, #fff 5%, #f1f1f1 100%);
-  border-radius: 100px;
-  box-shadow: 0 8px 5px rgba(0, 0, 0, 0.1);
-  height: 120px;
-  width: 350px;
-  position: relative;
-}
-
-.cloud:after,
-.cloud:before {
-  content: "";
-  position: absolute;
-  background: #fff;
-  z-index: -1;
-}
-
-.cloud:after {
-  border-radius: 100px;
-  height: 100px;
-  left: 50px;
-  top: -50px;
-  width: 100px;
-}
-
-.cloud:before {
-  border-radius: 200px;
-  height: 180px;
-  width: 180px;
-  right: 50px;
-  top: -90px;
-}
-
-/* A responsive sign-in surface that keeps custom backgrounds visible. */
 #login-box {
   position: relative;
   min-height: 100dvh;
-  background: linear-gradient(135deg, #eef5ff 0%, #f7faff 56%, #e8f1ff 100%);
-  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: var(--mail-sidebar);
 }
-#background-wrap { opacity: .12; overflow: hidden; }
-.login-intro {
-  position: absolute;
-  inset: 0 46% 0 0;
-  z-index: 1;
+.login-background { position: absolute; inset: 0; pointer-events: none; }
+.login-card {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 36%) minmax(0, 1fr);
+  width: min(100%, 720px);
+  border: 1px solid var(--mail-card-border);
+  border-radius: var(--mail-pane-radius);
+  overflow: hidden;
+  box-shadow: 0 12px 32px rgb(24 35 57 / 13%);
+}
+.login-brand {
+  padding: 28px;
   display: flex;
   flex-direction: column;
-  padding: clamp(32px, 6vw, 88px);
-  color: #1e3656;
-  pointer-events: none;
-  overflow: hidden;
+  align-items: flex-start;
+  gap: 12px;
+  background: var(--mail-brand-panel);
+  color: #fff;
+  font-size: 26px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
 }
-.intro-brand, .form-brand { display: flex; align-items: center; gap: 11px; font-weight: 700; letter-spacing: -.02em; }
-.intro-brand { font-size: 21px; }
-.intro-brand img, .form-brand img { width: 36px; height: 36px; object-fit: contain; }
-.intro-copy { margin: auto 0; max-width: 520px; position: relative; z-index: 1; }
-.intro-eyebrow { color: #2c69c8; font-size: 12px; font-weight: 700; letter-spacing: .12em; }
-.intro-copy h1 { margin: 18px 0; font-size: clamp(36px, 4vw, 62px); line-height: 1.22; letter-spacing: -.04em; }
-.intro-copy p { max-width: 390px; color: #58708e; font-size: 16px; line-height: 1.8; }
-.intro-decoration { position: absolute; right: 9%; bottom: 9%; display: grid; place-items: center; width: 210px; height: 210px; border: 1px solid rgba(62, 119, 196, .16); border-radius: 50%; color: rgba(46, 111, 200, .22); transform: rotate(-12deg); }
-.form-wrapper { width: 46%; padding: 28px; overflow-y: auto; align-items: flex-start; }
-.container { width: min(100%, 450px); height: auto; min-height: 0; margin: auto; padding: 40px; border: 1px solid var(--mail-card-border); border-radius: 24px; box-shadow: 0 22px 64px rgba(36, 63, 102, .12); }
-.form-brand { color: var(--el-text-color-primary); font-size: 15px; margin-bottom: 34px; }
-.form-brand img { width: 32px; height: 32px; }
-.container .form-title { font-size: 27px !important; letter-spacing: -.03em; }
-.container .form-desc { margin-top: 8px; margin-bottom: 24px; line-height: 1.5; }
-.container .el-input { height: 44px; margin-bottom: 14px; }
-.container .el-input :deep(.el-input__inner) { height: 42px; }
-.container :deep(.el-input__wrapper) { border-radius: 10px; }
-.container .email-input :deep(.el-input__wrapper) { border-radius: 10px 0 0 10px; }
-.container .btn { height: 44px; border-radius: 10px; font-weight: 600; }
-.container .switch { margin-top: 24px; font-size: 14px; }
-:global(html.dark #login-box) { background: linear-gradient(135deg, #141d2a 0%, #182538 56%, #101923 100%); }
-:global(html.dark .login-intro) { color: #e5efff; }
-:global(html.dark .intro-eyebrow) { color: #9fc5ff; }
-:global(html.dark .intro-copy p) { color: #b2c3d9; }
-@media (max-width: 900px) {
-  .login-intro { display: none; }
-  .form-wrapper { position: relative; width: 100%; min-height: 100dvh; height: auto; padding: 24px; }
-  .container { width: min(100%, 450px); padding: 32px; margin: auto; }
+.login-brand img {
+  width: 52px;
+  height: 52px;
+  padding: 5px;
+  border-radius: var(--mail-control-radius);
+  background: #fff;
+  object-fit: contain;
+  flex-shrink: 0;
 }
-@media (max-width: 480px) {
-  .form-wrapper { padding: 16px; }
-  .container { padding: 26px 22px; border-radius: 18px; }
-  .form-brand { margin-bottom: 25px; }
-  .container .form-title { font-size: 24px !important; }
+.container {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  padding: 32px;
+  background: v-bind(loginOpacity);
 }
-@media (prefers-reduced-motion: reduce) { .x1, .x2, .x3, .x4, .x5 { animation: none; } }
+.form-title { margin: 0 0 16px; font-size: 26px; line-height: 1.25; font-weight: 700; }
+.form-desc { margin-bottom: 16px; color: var(--form-desc-color); }
+.field-label { display: block; margin-bottom: 6px; font-weight: 600; }
+.container .el-input { width: 100%; min-height: 44px; margin-bottom: 14px; }
+.container :deep(.el-input__wrapper) { border-radius: var(--mail-control-radius); }
+.container .email-input :deep(.el-input__wrapper) { border-radius: var(--mail-control-radius) 0 0 var(--mail-control-radius); }
+.container :deep(.el-input__wrapper.is-focus) { box-shadow: 0 0 0 2px var(--mail-accent) inset; }
+.container :deep(.el-input__inner:focus-visible) { outline: none; }
+.container .btn {
+  width: 100%;
+  min-height: 44px;
+  height: auto;
+  padding: 10px 12px;
+  border-radius: var(--mail-control-radius);
+  font-weight: 600;
+}
+.container .el-button--primary {
+  --el-button-bg-color: var(--mail-action-fill);
+  --el-button-border-color: var(--mail-action-fill);
+  --el-button-text-color: var(--mail-on-action);
+  --el-button-hover-bg-color: var(--mail-action-hover);
+  --el-button-hover-border-color: var(--mail-action-hover);
+  --el-button-hover-text-color: var(--mail-on-action);
+}
+.switch { margin-top: 12px; text-align: center; }
+.switch button { min-height: 44px; padding: 0 8px; color: var(--mail-accent); font-weight: 600; cursor: pointer; }
+.public-info-links { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; margin-top: 8px; font-size: 13px; }
+.public-info-links a { padding: 8px 4px; color: var(--el-text-color-secondary); text-underline-offset: 3px; }
+:deep(.el-select-dropdown__item) { padding: 0 10px; }
+.bind-container { display: grid; grid-template-columns: 1fr; gap: 15px; }
+.setting-icon { position: relative; top: 6px; }
+:deep(.el-input-group__append) { padding: 0 4px 0 8px; background: var(--el-bg-color); border-radius: 0 var(--mail-control-radius) var(--mail-control-radius) 0; }
+:deep(.el-button+.el-button) { margin: 0; }
+.register-turnstile { margin-bottom: 18px; }
+.select { position: absolute; right: 30px; width: 100px; opacity: 0; pointer-events: none; visibility: hidden; }
+@media (max-width: 640px) {
+  #login-box { padding: 16px; }
+  .login-card { grid-template-columns: minmax(0, 1fr); max-width: 430px; }
+  .login-brand { flex-direction: row; align-items: center; padding: 16px 20px; font-size: 24px; }
+  .login-brand img { width: 48px; height: 48px; }
+  .container { padding: 24px 20px; }
+  .form-title { font-size: 23px; }
+}
 </style>
