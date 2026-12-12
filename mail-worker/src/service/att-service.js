@@ -4,7 +4,9 @@ import { and, eq, isNull, inArray, desc } from 'drizzle-orm';
 import r2Service from './r2-service';
 import constant from '../const/constant';
 import fileUtils from '../utils/file-utils';
-import { attConst } from '../const/entity-const';
+import { attConst, isDel } from '../const/entity-const';
+import email from '../entity/email';
+import account from '../entity/account';
 import { parseHTML } from 'linkedom';
 import { v4 as uuidv4 } from 'uuid';
 import domainUtils from '../utils/domain-uitls';
@@ -46,6 +48,37 @@ const attService = {
 				isNull(att.contentId)
 			)
 		).all();
+	},
+
+	async download(c, params, userId) {
+		const emailId = Number(params.emailId);
+		const attId = Number(params.attId);
+		const privateHeaders = { 'Cache-Control': 'private, no-store' };
+		const missing = () => c.text('找不到附件。', 404, privateHeaders);
+		if (!Number.isSafeInteger(emailId) || emailId <= 0 ||
+			!Number.isSafeInteger(attId) || attId <= 0) return missing();
+
+		const file = await orm(c).select({ key: att.key, filename: att.filename })
+			.from(att)
+			.innerJoin(email, and(eq(email.emailId, att.emailId), eq(email.accountId, att.accountId)))
+			.innerJoin(account, eq(account.accountId, email.accountId))
+			.where(and(
+				eq(att.attId, attId), eq(email.emailId, emailId),
+				eq(att.userId, userId), eq(email.userId, userId), eq(account.userId, userId),
+				eq(email.isDel, isDel.NORMAL), eq(account.isDel, isDel.NORMAL),
+				eq(att.type, attConst.type.ATT), isNull(att.contentId)
+			)).get();
+		if (!file?.key?.startsWith(constant.ATTACHMENT_PREFIX)) return missing();
+		const object = await r2Service.toObjResp(c, file.key);
+		if (!object?.ok || !object.body) return missing();
+		return new Response(object.body, {
+			headers: {
+				...privateHeaders,
+				'Content-Type': 'application/octet-stream',
+				'Content-Disposition': fileDisposition('attachment', file.filename || 'attachment'),
+				'X-Content-Type-Options': 'nosniff',
+			},
+		});
 	},
 
 	async toImageUrlHtml(c, content) {
