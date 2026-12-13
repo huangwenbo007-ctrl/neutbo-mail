@@ -2,10 +2,10 @@ import orm from '../entity/orm';
 import { star } from '../entity/star';
 import emailService from './email-service';
 import BizError from '../error/biz-error';
-import { and, desc, eq, lt, sql, inArray } from 'drizzle-orm';
+import { and, desc, eq, sql, inArray } from 'drizzle-orm';
 import email from '../entity/email';
+import account from '../entity/account';
 import { emailListColumns, emailBriefColumns } from '../lib/email-list-columns';
-import { isDel } from '../const/entity-const';
 import attService from "./att-service";
 import { t } from '../i18n/i18n'
 const starService = {
@@ -42,10 +42,19 @@ const starService = {
 	},
 
 	async list(c, params, userId) {
-		let { emailId, size, full } = params;
-		emailId = Number(emailId) || 0;
-		size = Number(size);
-		full = Number(full) === 1;
+		const emailId = Number(params.emailId) || 0;
+		const size = Math.min(50, Math.max(1, Math.trunc(Number(params.size)) || 20));
+		const full = Number(params.full) === 1;
+		const accountId = params.accountId == null ? null : Number(params.accountId);
+		if ((accountId != null && (!Number.isSafeInteger(accountId) || accountId <= 0)) ||
+			(accountId == null && params.allReceive === '0')) {
+			throw new BizError(t('emptyAccountId'), 400);
+		}
+		const text = params.text?.trim();
+		const filters = emailService.emailListFilters({
+			userId, emailId, accountId, text, searchType: params.searchType || 'subject',
+			allReceive: accountId == null || params.allReceive === '1',
+		});
 		const columns = full ? emailListColumns : emailBriefColumns;
 
 		const list = await orm(c).select({
@@ -53,12 +62,9 @@ const starService = {
 			starId: star.starId,
 			...columns
 		}).from(star)
-			.leftJoin(email, eq(email.emailId, star.emailId))
-			.where(
-				and(
-					eq(star.userId, userId),
-					eq(email.isDel, isDel.NORMAL),
-					emailId ? lt(star.emailId, emailId) : undefined))
+			.innerJoin(email, eq(email.emailId, star.emailId))
+			.innerJoin(account, and(eq(email.accountId, account.accountId), eq(account.userId, userId)))
+			.where(and(eq(star.userId, userId), ...filters))
 			.orderBy(desc(star.emailId))
 			.limit(size)
 			.all();
@@ -77,7 +83,7 @@ const starService = {
 			});
 		}
 
-		return { list };
+		return { list, scoped: Boolean(accountId || text) };
 	},
 	async removeByEmailIds(c, emailIds) {
 		await orm(c).delete(star).where(inArray(star.emailId, emailIds)).run();

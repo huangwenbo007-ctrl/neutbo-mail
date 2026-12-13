@@ -1,15 +1,39 @@
 import orm from '../entity/orm';
 import { att } from '../entity/att';
-import { and, eq, isNull, inArray, desc } from 'drizzle-orm';
+import { and, eq, isNull, inArray, desc, getTableColumns } from 'drizzle-orm';
 import r2Service from './r2-service';
 import constant from '../const/constant';
 import fileUtils from '../utils/file-utils';
-import { attConst } from '../const/entity-const';
+import { attConst, isDel } from '../const/entity-const';
+import email from '../entity/email';
+import account from '../entity/account';
 import { parseHTML } from 'linkedom';
 import { v4 as uuidv4 } from 'uuid';
 import domainUtils from '../utils/domain-uitls';
 import settingService from "./setting-service";
 import { fileDisposition } from '../utils/att-headers';
+
+// Keep legacy or partially removed attachment records out of unrelated mailboxes.
+function messageAttachments(c, columns = getTableColumns(att)) {
+	return orm(c).select(columns).from(att).innerJoin(email, and(
+		eq(email.emailId, att.emailId),
+		eq(email.userId, att.userId),
+		eq(email.accountId, att.accountId)
+	));
+}
+
+function regularAttachments(c, userId, emailId, attId) {
+	const columns = attId == null ? undefined : { key: att.key, filename: att.filename };
+	return messageAttachments(c, columns)
+		.innerJoin(account, eq(account.accountId, email.accountId))
+		.where(and(
+			eq(att.emailId, emailId),
+			attId == null ? undefined : eq(att.attId, attId),
+			eq(email.userId, userId), eq(account.userId, userId),
+			eq(email.isDel, isDel.NORMAL), eq(account.isDel, isDel.NORMAL),
+			eq(att.type, attConst.type.ATT), isNull(att.contentId)
+		));
+}
 
 const attService = {
 
@@ -36,16 +60,31 @@ const attService = {
 	},
 
 	list(c, params, userId) {
-		const { emailId } = params;
+		const emailId = Number(params.emailId);
+		if (!Number.isSafeInteger(emailId) || emailId <= 0) return [];
+		return regularAttachments(c, userId, emailId).all();
+	},
 
-		return orm(c).select().from(att).where(
-			and(
-				eq(att.emailId, emailId),
-				eq(att.userId, userId),
-				eq(att.type, attConst.type.ATT),
-				isNull(att.contentId)
-			)
-		).all();
+	async download(c, params, userId) {
+		const emailId = Number(params.emailId);
+		const attId = Number(params.attId);
+		const privateHeaders = { 'Cache-Control': 'private, no-store' };
+		const missing = () => c.text('找不到附件。', 404, privateHeaders);
+		if (!Number.isSafeInteger(emailId) || emailId <= 0 ||
+			!Number.isSafeInteger(attId) || attId <= 0) return missing();
+
+		const file = await regularAttachments(c, userId, emailId, attId).get();
+		if (!file?.key?.startsWith(constant.ATTACHMENT_PREFIX)) return missing();
+		const object = await r2Service.toObjResp(c, file.key);
+		if (!object?.ok || !object.body) return missing();
+		return new Response(object.body, {
+			headers: {
+				...privateHeaders,
+				'Content-Type': 'application/octet-stream',
+				'Content-Disposition': fileDisposition('attachment', file.filename || 'attachment'),
+				'X-Content-Type-Options': 'nosniff',
+			},
+		});
 	},
 
 	async toImageUrlHtml(c, content) {
@@ -205,7 +244,7 @@ const attService = {
 	},
 
 	selectByEmailIds(c, emailIds) {
-		return orm(c).select().from(att).where(
+		return messageAttachments(c).where(
 			and(
 				inArray(att.emailId, emailIds),
 				eq(att.type, attConst.type.ATT)

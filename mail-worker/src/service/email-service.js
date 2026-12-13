@@ -206,10 +206,11 @@ const emailService = {
 	}) {
 		const conditions = [
 			eq(email.userId, userId),
-			eq(email.type, type),
 			eq(email.isDel, isDel.NORMAL),
 			eq(account.isDel, isDel.NORMAL),
 		];
+		// Starred mail can include both received and sent messages.
+		if (type != null) conditions.push(eq(email.type, type));
 		if (!allReceive) {
 			conditions.push(eq(email.accountId, accountId));
 		}
@@ -1457,9 +1458,13 @@ const emailService = {
 		await orm(c).delete(email).where(eq(email.accountId, accountId)).run();
 	},
 
-	async read(c, params, userId) {
-		const { emailIds } = params;
-		await orm(c).update(email).set({ unread: emailConst.unread.READ }).where(and(eq(email.userId, userId), inArray(email.emailId, emailIds)));
+	async setReadState(c, emailIds, userId, read) {
+		const db = orm(c);
+		const activeAccounts = db.select({ id: account.accountId }).from(account)
+			.where(and(eq(account.userId, userId), eq(account.isDel, isDel.NORMAL)));
+		await db.update(email).set({ unread: read ? emailConst.unread.READ : emailConst.unread.UNREAD })
+			.where(and(eq(email.userId, userId), eq(email.isDel, isDel.NORMAL),
+				inArray(email.accountId, activeAccounts), inArray(email.emailId, emailIds)));
 	}
 };
 
