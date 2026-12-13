@@ -11,6 +11,7 @@ export default defineWorkersConfig({
           compatibilityFlags: ['nodejs_compat'],
           d1Databases: ['db'],
           kvNamespaces: ['kv'],
+          r2Buckets: ['testObjects'],
           bindings: {
             domain: ['example.com'],
             admin: 'admin@example.com',

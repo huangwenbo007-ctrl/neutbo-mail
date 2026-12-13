@@ -2,6 +2,7 @@ import { env, SELF, fetchMock } from 'cloudflare:test';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import KvConst from '../src/const/kv-const';
 import jwtUtils from '../src/utils/jwt-utils';
+import attService from '../src/service/att-service';
 
 const base = 'https://local.test/api';
 
@@ -42,6 +43,77 @@ function request(box, path, body) {
 	headers.set('Content-Type', 'application/json');
 	return SELF.fetch(base + path, { method: 'PUT', headers, body: JSON.stringify(body) });
 }
+
+function addFile(box, emailId, key) {
+	return env.db.prepare(
+		'INSERT INTO attachments (user_id, account_id, email_id, key, filename) VALUES (?, ?, ?, ?, ?) RETURNING att_id'
+	).bind(box.userId, box.accountId, emailId, key, 'report.txt').first('att_id');
+}
+
+it('keeps attachment lists consistent with downloads after a mailbox or message is removed', async () => {
+	const owner = await mailbox('reader@example.com');
+	const alias = await mailbox('other-alias@example.com', owner);
+	const id = await message(owner);
+	const valid = await addFile(owner, id, 'attachments/report.txt');
+	await addFile(alias, id, 'attachments/inconsistent.txt');
+	const files = async () => (await (await request(owner, '/email/attList?emailId=' + id)).json()).data;
+	expect((await files()).map(row => row.attId)).toEqual([valid]);
+	await env.db.prepare('UPDATE email SET is_del = 1 WHERE email_id = ?').bind(id).run();
+	expect(await files()).toEqual([]);
+	await env.db.prepare('UPDATE email SET is_del = 0 WHERE email_id = ?').bind(id).run();
+	await env.db.prepare('UPDATE account SET is_del = 1 WHERE account_id = ?').bind(owner.accountId).run();
+	expect(await files()).toEqual([]);
+});
+
+it('includes only attachments belonging to the same message owner and alias in full pages', async () => {
+	const owner = await mailbox('page@example.com');
+	const alias = await mailbox('page-alias@example.com', owner);
+	const other = await mailbox('other@example.com');
+	const id = await message(owner);
+	await env.db.prepare('INSERT INTO star (user_id, email_id) VALUES (?, ?)').bind(owner.userId, id).run();
+	const valid = await addFile(owner, id, 'attachments/page.txt');
+	await addFile(alias, id, 'attachments/alias.txt');
+	await addFile(other, id, 'attachments/other.txt');
+	for (const path of ['/star/list', '/email/list']) {
+		const page = await (await request(owner, path + '?full=1&accountId=' + owner.accountId)).json();
+		expect(page.code).toBe(200);
+		expect(page.data.list[0].attList.map(row => row.attId)).toEqual([valid]);
+	}
+});
+
+it('streams a private R2 object without inheriting the public image cache policy', async () => {
+	const owner = await mailbox('bucket@example.com');
+	const emailId = await message(owner);
+	const key = 'attachments/bucket.txt';
+	const attId = await addFile(owner, emailId, key);
+	await env.testObjects.put(key, 'R2 local fixture', {
+		httpMetadata: { contentType: 'image/png', cacheControl: 'public, max-age=600' },
+	});
+	const c = { env: { db: env.db, kv: env.kv, domain: env.domain, r2: env.testObjects } };
+	const response = await attService.download(c, { emailId, attId }, owner.userId);
+	expect(response.headers.get('content-type')).toBe('application/octet-stream');
+	expect(response.headers.get('cache-control')).toBe('private, no-store');
+	expect(await response.text()).toBe('R2 local fixture');
+});
+
+it('streams a private S3 attachment with mixed-case filenames via the configured endpoint', async () => {
+	const owner = await mailbox('object@example.com');
+	const id = await message(owner);
+	const key = 'attachments/Report.txt';
+	const attId = await addFile(owner, id, key);
+	const settings = await env.kv.get(KvConst.SETTING, { type: 'json' });
+	await env.kv.put(KvConst.SETTING, JSON.stringify({
+		...settings, endpoint: 'https://storage.example.test', bucket: 'files', forcePathStyle: 0,
+		s3AccessKey: 'local-fixture', s3SecretKey: 'local-fixture',
+	}));
+	fetchMock.get('https://storage.example.test')
+		.intercept({ method: 'GET', path: /^\/files\/attachments\/Report\.txt(?:\?.*)?$/ })
+		.reply(200, 'S3 local fixture', { headers: { 'content-type': 'text/plain' } });
+	const response = await request(owner, '/email/attachment?emailId=' + id + '&attId=' + attId);
+	expect(response.headers.get('cache-control')).toBe('private, no-store');
+	expect(await response.text()).toBe('S3 local fixture');
+	fetchMock.assertNoPendingInterceptors();
+});
 
 it('serves only the selected regular attachment of an owned message', async () => {
 	const owner = await mailbox('reader@example.com');
